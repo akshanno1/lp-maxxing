@@ -205,6 +205,10 @@ body.alert-lp .alert-frame{display:block}
 .fc-strip.changed{animation:fc-pulse 1.4s ease-out}
 .fc-strip.changed .fc-label{color:var(--ink);background:var(--red);padding:2px 5px}
 @keyframes fc-pulse{0%{background:rgba(227,18,27,.7)}100%{background:rgba(11,5,5,.5)}}
+.fc-why{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.slot.red .fc-why{text-align:right}
+.fc-strip.enemy .fc-label{color:var(--muted)}
+.fc-strip.enemy .fc-icons>span:first-child .ico{border-color:var(--red)}
 .fc-result{min-width:0;display:flex;align-items:center;gap:8px;font:600 13px/1.15 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}
 .slot.red .fc-result{flex-direction:row-reverse;text-align:right}
 .fc-result strong{flex:none;padding:2px 7px;font:400 14px/1.1 Anton,Impact,sans-serif;letter-spacing:.05em}
@@ -482,10 +486,13 @@ const lastForecastSignatures = {};
 
 function forecastMarkup(side, index, championId) {
   if (!forecastActive) return '';
+  const isUserSide = side === userSide;
   if (championId) {
     const { approved, recommended } = evaluatePick(side, index);
-    const expected = approved ? 'conforme à la prévision' : 'attendu : ' + recommended.slice(0, 3).map(championName).join(', ');
-    return '<div class="fc-strip"><div class="fc-result ' + (approved ? 'ok' : 'ko') + '"><strong>' + (approved ? 'APPROUVÉ' : 'NON APPROUVÉ') + '</strong><span>' + escapeHtml(expected) + '</span></div></div>';
+    const expected = recommended.slice(0, 3).map(championName).join(', ');
+    const verdict = isUserSide ? (approved ? 'APPROUVÉ' : 'NON APPROUVÉ') : (approved ? 'PRÉVU' : 'IMPRÉVU');
+    const detail = approved ? (isUserSide ? 'conforme à la prévision' : 'le régime l\'avait vu venir') : (isUserSide ? 'attendu : ' : 'le régime attendait : ') + expected;
+    return '<div class="fc-strip"><div class="fc-result ' + (approved ? 'ok' : 'ko') + '"><strong>' + verdict + '</strong><span>' + escapeHtml(detail) + '</span></div></div>';
   }
   const details = recommendedFrom(rankedDetails(side, index));
   const signature = details.map(detail => detail.championId).join(',');
@@ -496,7 +503,12 @@ function forecastMarkup(side, index, championId) {
     const tooltip = championName(detail.championId) + (detail.reasons.length ? ' : ' + detail.reasons.join(', ') : '');
     return '<span title="' + escapeHtml(tooltip) + '">' + iconMarkup(detail.championId, 'sm') + (detail.reasons.length ? '<i class="fc-bonus" aria-hidden="true"></i>' : '') + '</span>';
   }).join('');
-  return '<div class="fc-strip' + (hasChanged ? ' changed' : '') + '" aria-label="Prévision du régime"><span class="fc-label">' + (hasChanged ? 'Recalculé' : 'Régime') + '</span><span class="fc-icons">' + icons + '</span></div>';
+  const best = details[0];
+  const mainReason = best ? (best.reasons.find(reason => reason.includes('+')) || best.reasons[0]) : '';
+  const why = best ? championName(best.championId) + ' · ' + (mainReason || 'meilleur score de base') : '';
+  const label = hasChanged ? 'Recalculé' : (isUserSide ? 'Régime' : 'Prévu');
+  const ariaLabel = isUserSide ? 'Recommandations du régime' : 'Picks adverses prévus';
+  return '<div class="fc-strip' + (hasChanged ? ' changed' : '') + (isUserSide ? '' : ' enemy') + '" aria-label="' + ariaLabel + '"><span class="fc-label">' + label + '</span><span class="fc-icons">' + icons + '</span><span class="fc-why" title="' + escapeHtml(best ? championName(best.championId) + ' : ' + (best.reasons.join(', ') || 'meilleur score de base') : '') + '">' + escapeHtml(why) + '</span></div>';
 }
 
 function renderBoard() {
@@ -744,97 +756,246 @@ function setSlot(championId) {
   afterChange();
   closePicker(true);
   if (kind === 'ban' && bansBefore < 10 && computeNextAction().bansFilled === 10) showForecastAlarm();
-  if (kind === 'pick' && championId) stampSlot(side, index);
+  if (kind === 'pick' && championId && side === userSide) stampSlot(side, index);
   if (phaseBefore !== 'done' && computeNextAction().phase === 'done') setTimeout(showVerdict, 900);
 }
 
 
 // ---------- Prévision du régime ----------
-// Format de data/modele.js : window.MODELE_DRAFT = { patch: '16.x', scores: { Top: { Aatrox: 0.53, ... }, Jungle: {...}, Mid: {...}, ADC: {...}, Support: {...} } }
-// Un score de base par champion et par rôle (plus haut = meilleur choix). Sans ce fichier, on utilise DEMO_POOLS.
-// Facultatif, pour que la prévision s'adapte aux picks verrouillés (bonus en points de win rate, ex. 0.03 = +3 pts) :
-//   synergies: { Lulu: { Jinx: 0.03 } }    bonus de Lulu si Jinx est dans son équipe
-//   counters:  { Fiora: { Garen: 0.02 } }   bonus de Fiora si Garen est dans l'équipe adverse
-// Le régime recommande les champions dont le score est au plus FORECAST_GAP sous le meilleur
-// (toujours au moins 1, au plus FORECAST_MAX). 0.02 = 2 points de win rate.
-const FORECAST_GAP = 0.02;
-const FORECAST_MAX = 3;
+// Principe : on suppose que les deux équipes jouent bien. Le moteur simule la fin de la draft dans l'ordre
+// des picks (chaque équipe prend à son tour le meilleur champion disponible), ce qui donne les picks adverses
+// prévus. Les recommandations d'un slot tiennent compte :
+//   - des bans et des champions déjà pris (indisponibles) ;
+//   - des alliés verrouillés (synergies, besoins de la composition) ;
+//   - des ennemis verrouillés (poids 1) et des ennemis prévus (poids PREDICTED_ENEMY_WEIGHT).
+//
+// Format de data/modele.js (modèle entraîné, voir README) :
+//   window.MODELE_DRAFT = {
+//     patch: '16.x',
+//     scores:    { Top: { Aatrox: 0.53, ... }, Jungle: {...}, Mid: {...}, ADC: {...}, Support: {...} },
+//     synergies: { Lulu: { Jinx: 0.03 } },     // facultatif : bonus quand les deux sont alliés
+//     counters:  { Fiora: { Garen: 0.02 } },   // facultatif : avantage de Fiora face à Garen (Garen perd autant)
+//     profiles:  { Aatrox: 'ad bruiser' }      // facultatif : dégâts + archétypes, pour les règles de composition
+//   };
+// Sans ce fichier, on utilise des heuristiques de démonstration écrites à la main (pas des statistiques de games).
+const FORECAST_GAP = 0.02;            // recommandés : au plus 2 pts sous le meilleur
+const FORECAST_MAX = 3;               // et au plus 3 champions (toujours au moins 1)
+const PREDICTED_ENEMY_WEIGHT = 0.6;   // un pick adverse prévu compte moins qu'un pick verrouillé
+const RELATION_CAP = 0.04;            // bonus maximal entre deux champions
+const BASE_SCORE = 0.53;
+const BASE_STEP = 0.003;              // écart de score de base entre deux rangs d'un pool de démonstration
+
 const DEMO_POOLS = {
-  Top: ['Aatrox', 'Camille', 'Darius', 'Fiora', 'Jax', 'Renekton', 'Sett', 'Ornn', 'Garen', 'Malphite'],
-  Jungle: ['LeeSin', 'Viego', 'Kayn', 'Graves', 'Elise', 'Hecarim', 'Sejuani', 'JarvanIV', 'Vi', 'Nidalee'],
-  Mid: ['Ahri', 'Syndra', 'Orianna', 'Viktor', 'Zed', 'Yone', 'Sylas', 'Akali', 'Azir', 'Vex'],
-  ADC: ['Jinx', 'Kaisa', 'Ezreal', 'Jhin', 'Caitlyn', 'Ashe', 'Vayne', 'Lucian', 'Draven', 'Xayah'],
-  Support: ['Thresh', 'Nautilus', 'Lulu', 'Leona', 'Rakan', 'Alistar', 'Nami', 'Braum', 'Soraka', 'Pyke']
+  Top: ['Aatrox', 'KSante', 'Renekton', 'Jax', 'Camille', 'Ornn', 'Fiora', 'Gnar', 'Darius', 'Sett', 'Rumble', 'Malphite', 'Jayce', 'Gwen', 'Sion', 'Garen'],
+  Jungle: ['LeeSin', 'Viego', 'Vi', 'JarvanIV', 'Sejuani', 'Kayn', 'Graves', 'Elise', 'Hecarim', 'Maokai', 'XinZhao', 'Nidalee', 'Khazix', 'Amumu', 'Briar', 'Nocturne'],
+  Mid: ['Ahri', 'Orianna', 'Azir', 'Syndra', 'Viktor', 'Sylas', 'Taliyah', 'Akali', 'Yone', 'Galio', 'Zed', 'Hwei', 'Vex', 'Leblanc', 'TwistedFate', 'Annie'],
+  ADC: ['Kaisa', 'Jinx', 'Ezreal', 'Jhin', 'Varus', 'Caitlyn', 'Xayah', 'Zeri', 'Ashe', 'Lucian', 'Aphelios', 'Smolder', 'Draven', 'Vayne'],
+  Support: ['Nautilus', 'Rakan', 'Rell', 'Thresh', 'Leona', 'Alistar', 'Lulu', 'Braum', 'Renata', 'Karma', 'Nami', 'Milio', 'Janna', 'Bard', 'Pyke', 'Blitzcrank']
 };
+// Type de dégâts (ad, ap, mixed, none) puis archétypes.
+const DEMO_PROFILES = {
+  Aatrox: 'ad bruiser', KSante: 'ad tank engage', Renekton: 'ad bruiser diver', Jax: 'ad duelist', Camille: 'ad duelist diver',
+  Ornn: 'mixed tank engage', Fiora: 'ad duelist', Gnar: 'ad bruiser engage', Darius: 'ad bruiser', Sett: 'ad bruiser engage',
+  Rumble: 'ap mage', Malphite: 'ap tank engage', Jayce: 'ad poke', Gwen: 'ap duelist', Sion: 'ad tank engage', Garen: 'ad bruiser',
+  LeeSin: 'ad diver', Viego: 'ad duelist', Vi: 'ad diver engage', JarvanIV: 'ad diver engage', Sejuani: 'ap tank engage',
+  Kayn: 'ad assassin', Graves: 'ad duelist', Elise: 'ap assassin catcher', Hecarim: 'ad diver engage', Maokai: 'ap tank engage',
+  XinZhao: 'ad diver', Nidalee: 'ap assassin poke', Khazix: 'ad assassin', Amumu: 'ap tank engage', Briar: 'ad diver', Nocturne: 'ad assassin diver',
+  Ahri: 'ap mage catcher', Orianna: 'ap mage', Azir: 'ap mage', Syndra: 'ap mage catcher', Viktor: 'ap mage poke', Sylas: 'ap mage diver',
+  Taliyah: 'ap mage', Akali: 'ap assassin', Yone: 'ad duelist', Galio: 'ap tank engage', Zed: 'ad assassin', Hwei: 'ap mage poke',
+  Vex: 'ap mage', Leblanc: 'ap assassin', TwistedFate: 'ap mage catcher', Annie: 'ap mage engage',
+  Kaisa: 'ad hypercarry', Jinx: 'ad hypercarry', Ezreal: 'ad marksman poke', Jhin: 'ad marksman poke', Varus: 'ad marksman poke',
+  Caitlyn: 'ad marksman poke', Xayah: 'ad marksman', Zeri: 'ad hypercarry', Ashe: 'ad marksman catcher', Lucian: 'ad marksman',
+  Aphelios: 'ad hypercarry', Smolder: 'ad hypercarry poke', Draven: 'ad marksman', Vayne: 'ad hypercarry duelist',
+  Nautilus: 'none tank engage catcher', Rakan: 'none engage', Rell: 'none tank engage', Thresh: 'none catcher engage',
+  Leona: 'none tank engage', Alistar: 'none tank engage', Lulu: 'none enchanter', Braum: 'none tank', Renata: 'none enchanter',
+  Karma: 'ap enchanter poke', Nami: 'none enchanter', Milio: 'none enchanter', Janna: 'none enchanter', Bard: 'none catcher',
+  Pyke: 'ad catcher assassin', Blitzcrank: 'none catcher engage'
+};
+// [a, b, v] : l'archétype a gagne v points de win rate face à b (et b en perd autant).
+const ARCHETYPE_MATCHUPS = [
+  ['assassin', 'hypercarry', 0.02], ['assassin', 'marksman', 0.01], ['assassin', 'enchanter', 0.015], ['assassin', 'mage', 0.01], ['assassin', 'poke', 0.01],
+  ['tank', 'assassin', 0.015], ['bruiser', 'tank', 0.01], ['duelist', 'tank', 0.015], ['duelist', 'bruiser', 0.005],
+  ['hypercarry', 'tank', 0.015], ['hypercarry', 'bruiser', 0.01], ['engage', 'poke', 0.015], ['enchanter', 'engage', 0.01],
+  ['enchanter', 'diver', 0.01], ['enchanter', 'assassin', 0.005], ['mage', 'bruiser', 0.01], ['diver', 'mage', 0.01],
+  ['diver', 'hypercarry', 0.01], ['diver', 'poke', 0.01], ['poke', 'tank', 0.01], ['poke', 'bruiser', 0.005],
+  ['catcher', 'hypercarry', 0.01], ['catcher', 'mage', 0.005]
+];
+// [a, b, v] : bonus quand un champion de l'archétype a joue avec un allié de l'archétype b.
+const ARCHETYPE_SYNERGIES = [
+  ['enchanter', 'hypercarry', 0.025], ['enchanter', 'duelist', 0.01], ['enchanter', 'diver', 0.01], ['tank', 'hypercarry', 0.01],
+  ['engage', 'mage', 0.015], ['engage', 'diver', 0.01], ['engage', 'marksman', 0.01], ['engage', 'assassin', 0.005],
+  ['catcher', 'assassin', 0.01], ['catcher', 'marksman', 0.005], ['poke', 'poke', 0.01], ['assassin', 'assassin', -0.01], ['engage', 'poke', -0.005]
+];
+// Relations précises entre champions, ajoutées aux archétypes.
 const DEMO_SYNERGIES = {
-  Lulu: { Jinx: 0.03, Kaisa: 0.02 }, Rakan: { Xayah: 0.04 }, Leona: { Draven: 0.03, Jhin: 0.01 },
-  Nautilus: { Ashe: 0.02, Caitlyn: 0.02 }, Braum: { Jinx: 0.02, Vayne: 0.02 }, Thresh: { Lucian: 0.03, Kaisa: 0.01 },
-  Nami: { Lucian: 0.03, Ezreal: 0.02 }, Soraka: { Vayne: 0.02, Draven: 0.01 }, Alistar: { Jhin: 0.02, Caitlyn: 0.02 },
-  Xayah: { Rakan: 0.04 }, Jinx: { Lulu: 0.03, Braum: 0.02 }, Lucian: { Nami: 0.03, Thresh: 0.03 }, Draven: { Leona: 0.03 },
-  Orianna: { Viego: 0.02, Hecarim: 0.02 }, Sejuani: { Orianna: 0.02, Jinx: 0.01 }, Hecarim: { Orianna: 0.02 }
+  Lulu: { Jinx: 0.02, Kaisa: 0.015, Zeri: 0.02 }, Rakan: { Xayah: 0.03 }, Leona: { Draven: 0.02, Jhin: 0.01 },
+  Nautilus: { Ashe: 0.015, Caitlyn: 0.01 }, Braum: { Jinx: 0.015, Vayne: 0.015 }, Thresh: { Lucian: 0.02, Kaisa: 0.01 },
+  Nami: { Lucian: 0.025, Ezreal: 0.01 }, Alistar: { Jhin: 0.015, Caitlyn: 0.01 }, Milio: { Zeri: 0.02, Aphelios: 0.015 },
+  Orianna: { Viego: 0.015, Hecarim: 0.015, JarvanIV: 0.015 }, Sejuani: { Orianna: 0.015 }, Yone: { Gnar: 0.01, Malphite: 0.015 }
 };
 const DEMO_COUNTERS = {
-  Darius: { Fiora: 0.02, Jax: 0.01 }, Renekton: { Camille: 0.02, Aatrox: 0.01 }, Malphite: { Fiora: 0.02, Jax: 0.02 },
-  Fiora: { Garen: 0.02, Ornn: 0.01 }, Jax: { Sett: 0.01 }, Zed: { Ahri: 0.01, Orianna: 0.01 }, Viktor: { Zed: 0.02, Akali: 0.01 },
-  Syndra: { Zed: 0.02, Yone: 0.01 }, Ezreal: { Ashe: 0.01 }, Caitlyn: { Jinx: 0.02, Ezreal: 0.02 }, Draven: { Kaisa: 0.01 },
-  Leona: { Lucian: 0.02, Ashe: 0.02 }, Nautilus: { Rakan: 0.02, Nami: 0.01 }, Pyke: { Lulu: 0.01 }
+  Darius: { Fiora: 0.015, Jax: 0.01 }, Renekton: { Camille: 0.015, Aatrox: 0.01 }, Malphite: { Fiora: 0.015, Jax: 0.015 },
+  Fiora: { Garen: 0.015, Ornn: 0.01 }, Jax: { Sett: 0.01 }, Viktor: { Akali: 0.01 }, Syndra: { Yone: 0.01 }, Galio: { Akali: 0.015, Leblanc: 0.015 },
+  Caitlyn: { Jinx: 0.015, Ezreal: 0.01 }, Draven: { Kaisa: 0.01 }, Leona: { Lucian: 0.015, Ashe: 0.01 }, Nautilus: { Rakan: 0.01 },
+  Janna: { Rell: 0.02, Leona: 0.015 }, Braum: { Draven: 0.01 }, Vi: { Kayn: 0.01 }, LeeSin: { Nidalee: -0.01 }
 };
+
 function hasTrainedModel() {
   return Boolean(window.MODELE_DRAFT && window.MODELE_DRAFT.scores);
 }
 function roleScores(role) {
   if (hasTrainedModel() && window.MODELE_DRAFT.scores[role]) return window.MODELE_DRAFT.scores[role];
   const scores = {};
-  (DEMO_POOLS[role] || []).forEach((championId, rank) => { scores[championId] = 0.56 - 0.01 * rank; });
+  (DEMO_POOLS[role] || []).forEach((championId, rank) => { scores[championId] = BASE_SCORE - BASE_STEP * rank; });
   return scores;
 }
-function relationTable(tableName, demoTable) {
-  return (hasTrainedModel() && window.MODELE_DRAFT[tableName]) || (hasTrainedModel() ? {} : demoTable);
+const profileCache = new Map();
+function profileOf(championId) {
+  if (profileCache.has(championId)) return profileCache.get(championId);
+  const profiles = (hasTrainedModel() && window.MODELE_DRAFT.profiles) || DEMO_PROFILES;
+  const text = profiles[championId] || DEMO_PROFILES[championId];
+  const words = text ? text.split(' ') : null;
+  const profile = words ? { damage: words[0], tags: words.slice(1) } : null;
+  profileCache.set(championId, profile);
+  return profile;
 }
-// Picks déjà verrouillés, hors slot (side, index) : alliés et ennemis de ce slot.
-function lockedPicksAround(side, index) {
-  const enemySide = side === 'blue' ? 'red' : 'blue';
-  return {
-    allies: draftState.picks[side].filter((championId, otherIndex) => championId && otherIndex !== index),
-    enemies: draftState.picks[enemySide].filter(Boolean)
-  };
+function pairTable(entries, isAntisymmetric) {
+  const table = {};
+  for (const [first, second, value] of entries) {
+    table[first + '|' + second] = (table[first + '|' + second] || 0) + value;
+    if (first !== second) table[second + '|' + first] = (table[second + '|' + first] || 0) + (isAntisymmetric ? -value : value);
+  }
+  return table;
 }
-// Score d'un champion pour un slot = score de base du rôle + bonus de synergie avec les alliés verrouillés
-// + bonus de counter contre les ennemis verrouillés. `reasons` explique chaque bonus.
-function candidateScore(championId, role, side, index) {
-  const synergies = relationTable('synergies', DEMO_SYNERGIES);
-  const counters = relationTable('counters', DEMO_COUNTERS);
-  const { allies, enemies } = lockedPicksAround(side, index);
+const ARCHETYPE_MATCHUP_TABLE = pairTable(ARCHETYPE_MATCHUPS, true);
+const ARCHETYPE_SYNERGY_TABLE = pairTable(ARCHETYPE_SYNERGIES, false);
+function archetypeSum(table, firstId, secondId) {
+  const firstProfile = profileOf(firstId);
+  const secondProfile = profileOf(secondId);
+  if (!firstProfile || !secondProfile) return 0;
+  let total = 0;
+  for (const firstTag of firstProfile.tags) for (const secondTag of secondProfile.tags) total += table[firstTag + '|' + secondTag] || 0;
+  return total;
+}
+function clampRelation(value) {
+  return Math.max(-RELATION_CAP, Math.min(RELATION_CAP, value));
+}
+// Avantage de c face à e, en points de win rate (antisymétrique : matchup(e, c) = -matchup(c, e)).
+function directedValue(table, first, second) {
+  if (table[first] && table[first][second] !== undefined) return table[first][second];
+  if (table[second] && table[second][first] !== undefined) return -table[second][first];
+  return 0;
+}
+function symmetricValue(table, first, second) {
+  if (table[first] && table[first][second] !== undefined) return table[first][second];
+  if (table[second] && table[second][first] !== undefined) return table[second][first];
+  return 0;
+}
+function matchup(championId, enemyId) {
+  if (hasTrainedModel()) return clampRelation(directedValue(window.MODELE_DRAFT.counters || {}, championId, enemyId));
+  return clampRelation(archetypeSum(ARCHETYPE_MATCHUP_TABLE, championId, enemyId) + directedValue(DEMO_COUNTERS, championId, enemyId));
+}
+function synergy(championId, allyId) {
+  if (hasTrainedModel()) return clampRelation(symmetricValue(window.MODELE_DRAFT.synergies || {}, championId, allyId));
+  return clampRelation(archetypeSum(ARCHETYPE_SYNERGY_TABLE, championId, allyId) + symmetricValue(DEMO_SYNERGIES, championId, allyId));
+}
+// Besoins de la composition, à partir de 2 alliés connus : frontline, engage, équilibre des dégâts.
+function compositionBonuses(championId, allyIds) {
+  const candidate = profileOf(championId);
+  const allies = allyIds.map(profileOf).filter(Boolean);
+  if (!candidate || allies.length < 2) return [];
+  const bonuses = [];
+  const alliesHave = tag => allies.some(profile => profile.tags.includes(tag));
+  if (candidate.tags.includes('tank') && !alliesHave('tank')) bonuses.push([0.02, 'il manque une frontline']);
+  if (candidate.tags.includes('engage') && !alliesHave('engage')) bonuses.push([0.015, 'il manque de l\'engage']);
+  const physicalCount = allies.filter(profile => profile.damage === 'ad').length;
+  const magicCount = allies.filter(profile => profile.damage === 'ap').length;
+  if (candidate.damage === 'ap' && magicCount === 0) bonuses.push([0.02, 'apporte des dégâts magiques']);
+  if (candidate.damage === 'ad' && physicalCount === 0) bonuses.push([0.02, 'apporte des dégâts physiques']);
+  if (candidate.damage === 'ad' && physicalCount >= 3) bonuses.push([-0.015, 'trop de dégâts physiques']);
+  if (candidate.damage === 'ap' && magicCount >= 3) bonuses.push([-0.015, 'trop de dégâts magiques']);
+  return bonuses;
+}
+function formatPoints(value) {
+  const text = (value * 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  return (value > 0 ? '+' : '') + text + ' pt';
+}
+// context = { allies: [id, ...], enemies: [{ id, predicted }, ...] }
+function scoreCandidate(championId, role, context) {
   let score = roleScores(role)[championId];
   const reasons = [];
-  for (const allyId of allies) {
-    const bonus = (synergies[championId] || {})[allyId] || 0;
-    if (bonus) { score += bonus; reasons.push('synergie avec ' + championName(allyId) + ' ' + formatPoints(bonus)); }
+  const add = (value, text) => {
+    score += value;
+    if (Math.abs(value) >= 0.005) reasons.push({ value, text: text + ' ' + formatPoints(value) });
+  };
+  for (const allyId of context.allies) {
+    const value = synergy(championId, allyId);
+    if (value) add(value, (value > 0 ? 'synergie avec ' : 'mauvaise synergie avec ') + championName(allyId));
   }
-  for (const enemyId of enemies) {
-    const bonus = (counters[championId] || {})[enemyId] || 0;
-    if (bonus) { score += bonus; reasons.push('contre ' + championName(enemyId) + ' ' + formatPoints(bonus)); }
+  for (const enemy of context.enemies) {
+    const value = matchup(championId, enemy.id) * (enemy.predicted ? PREDICTED_ENEMY_WEIGHT : 1);
+    if (value) add(value, (value > 0 ? 'fort contre ' : 'faible contre ') + championName(enemy.id) + (enemy.predicted ? ' (prévu)' : ''));
   }
-  return { championId, score, reasons };
+  for (const [value, text] of compositionBonuses(championId, context.allies)) add(value, text);
+  reasons.sort((first, second) => Math.abs(second.value) - Math.abs(first.value));
+  return { championId, score, reasons: reasons.map(reason => reason.text) };
 }
-function formatPoints(bonus) {
-  return (bonus > 0 ? '+' : '') + (bonus * 100).toFixed(0).replace('-0', '0') + ' pt';
-}
-// Candidats recommandés pour le slot (camp, index), meilleurs en premier.
-// Exclut les bans et les champions déjà choisis ailleurs ; le champion du slot lui-même reste candidat.
-function rankedDetails(side, index) {
+function rankSlot(side, index, context, unavailable) {
   const role = draftState.roles[side][index];
-  const unavailable = new Set();
-  for (const otherSide of SIDES) {
-    draftState.bans[otherSide].forEach(championId => { if (championId) unavailable.add(championId); });
-    draftState.picks[otherSide].forEach((championId, otherIndex) => {
-      if (championId && !(otherSide === side && otherIndex === index)) unavailable.add(championId);
-    });
-  }
   return Object.keys(roleScores(role))
     .filter(championId => championsById.has(championId) && !unavailable.has(championId))
-    .map(championId => candidateScore(championId, role, side, index))
+    .map(championId => scoreCandidate(championId, role, context))
     .sort((first, second) => second.score - first.score);
+}
+function otherSide(side) {
+  return side === 'blue' ? 'red' : 'blue';
+}
+function bannedChampions() {
+  const banned = new Set();
+  for (const side of SIDES) draftState.bans[side].forEach(championId => { if (championId) banned.add(championId); });
+  return banned;
+}
+// Simule la fin de la draft, le slot (emptySide, emptyIndex) étant considéré comme encore vide.
+// Résultat : { blue: [{ id, predicted }], red: [...] }, picks verrouillés et picks prévus.
+const simulationCache = new Map();
+let simulationStateKey = '';
+function simulateDraft(emptySide, emptyIndex) {
+  const stateKey = JSON.stringify([draftState.bans, draftState.picks, draftState.roles]);
+  if (stateKey !== simulationStateKey) { simulationCache.clear(); simulationStateKey = stateKey; }
+  const cacheKey = emptySide + emptyIndex;
+  if (simulationCache.has(cacheKey)) return simulationCache.get(cacheKey);
+  const simulated = {};
+  for (const side of SIDES) {
+    simulated[side] = draftState.picks[side].map((championId, index) =>
+      championId && !(side === emptySide && index === emptyIndex) ? { id: championId, predicted: false } : null);
+  }
+  const unavailable = bannedChampions();
+  SIDES.forEach(side => simulated[side].forEach(pick => { if (pick) unavailable.add(pick.id); }));
+  for (const [side, index] of PICK_ORDER) {
+    if (simulated[side][index]) continue;
+    const context = {
+      allies: simulated[side].filter(Boolean).map(pick => pick.id),
+      enemies: simulated[otherSide(side)].filter(Boolean)
+    };
+    const best = rankSlot(side, index, context, unavailable)[0];
+    if (best) { simulated[side][index] = { id: best.championId, predicted: true }; unavailable.add(best.championId); }
+  }
+  simulationCache.set(cacheKey, simulated);
+  return simulated;
+}
+// Classement des candidats pour un slot, tel qu'il se présente quand ce slot est encore vide :
+// alliés verrouillés + ennemis verrouillés ou prévus par la simulation.
+function rankedDetails(side, index) {
+  const simulated = simulateDraft(side, index);
+  const unavailable = bannedChampions();
+  SIDES.forEach(otherTeam => draftState.picks[otherTeam].forEach((championId, otherIndex) => {
+    if (championId && !(otherTeam === side && otherIndex === index)) unavailable.add(championId);
+  }));
+  const context = {
+    allies: draftState.picks[side].filter((championId, otherIndex) => championId && otherIndex !== index),
+    enemies: simulated[otherSide(side)].filter(Boolean)
+  };
+  return rankSlot(side, index, context, unavailable);
 }
 function rankedCandidates(side, index) {
   return rankedDetails(side, index).map(detail => detail.championId);
@@ -844,7 +1005,7 @@ function recommendedFrom(details) {
   const bestScore = details[0].score;
   return details.filter((detail, rank) => rank === 0 || bestScore - detail.score <= FORECAST_GAP + 1e-9).slice(0, FORECAST_MAX);
 }
-// Évalue le champion verrouillé dans le slot par rapport à la prévision recalculée sans lui.
+// Évalue le champion verrouillé dans le slot par rapport à la prévision faite quand le slot était vide.
 // loyalty : 1 si recommandé, puis baisse linéairement jusqu'à 0 quand l'écart au meilleur score atteint 3 x FORECAST_GAP.
 function evaluatePick(side, index) {
   const championId = draftState.picks[side][index];
@@ -928,7 +1089,7 @@ document.querySelector('.camp').addEventListener('click', event => {
   userSide = button.dataset.camp;
   try { localStorage.setItem(CAMP_STORAGE_KEY, userSide); } catch (error) {}
   renderProjection();
-  renderLockIn();
+  renderBoard();
 });
 
 const verdictElement = document.getElementById('verdict');
@@ -1062,7 +1223,7 @@ if (!reduceMotion) {
     }, 2500 + Math.random() * 4500);
   })();
 }
-window.LPmaxxing = { setWinProbability, showVerdict };
+window.LPmaxxing = { setWinProbability, showVerdict, renderBoard };
 // Fond local en premier calque ; s'il manque, la splash Data Dragon apparaît dessous.
 document.querySelector('.splash').style.backgroundImage = 'url("' + LOCAL_BACKGROUND_URL + '"), url("' + BACKGROUND_SPLASH_URL + '")';
 renderBoard();

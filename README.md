@@ -171,28 +171,76 @@ Tous les effets s'arrêtent si l'option « réduire les animations » est activ�
 ## 9. La prévision du régime
 
 Dès que les 10 bans sont posés, une grosse alarme « PRÉVISION EFFECTUÉE » s'affiche (clic ou 4,5 s pour la fermer).
-La prévision apparaît ensuite **dans chaque slot de pick** : une bande « Régime » sous le slot montre les champions
-recommandés pour son rôle (1 à 3, le premier a un liseré clair).
+La prévision apparaît ensuite **dans chaque slot de pick**, sous forme d'une bande :
 
-**Calcul** (`rankedDetails`) : pour un slot dont le rôle est $r$, le score d'un champion $c$ s'adapte aux picks déjà verrouillés :
+- côté **ton camp** (choisi dans « Ton camp »), « RÉGIME » : les champions que le régime te recommande ;
+- côté **adverse**, « PRÉVU » : les champions que l'adversaire devrait jouer s'il fait une bonne compo.
 
-$$s(c) = s_{c,r} + \sum_{a \in \text{alliés verrouillés}} \gamma_{c,a} + \sum_{e \in \text{ennemis verrouillés}} \delta_{c,e}$$
+La bande affiche 1 à 3 champions (le premier est encadré), plus la raison principale du premier choix
+(ex. « Lulu · synergie avec Jinx +4 pt »). Toutes les raisons s'affichent au survol des icônes.
+
+### Hypothèse : les deux équipes jouent bien
+
+`simulateDraft` joue la fin de la draft dans l'ordre officiel (1-2-2-2-2-1) : à chaque slot encore vide,
+l'équipe concernée prend le champion disponible au meilleur score, compte tenu de tout ce qui est déjà connu
+(picks verrouillés et picks prévus avant lui). On obtient ainsi les **picks adverses prévus**.
+
+Les bans comptent donc deux fois : un champion banni ne peut être ni recommandé ni prévu chez l'adversaire,
+ce qui change ce que l'adversaire jouera et donc ce que le régime te recommande en réponse.
+
+### Score d'un champion pour un slot
+
+Pour un slot de rôle $r$, le score d'un champion $c$ est :
+
+$$s(c) = s_{c,r} + \sum_{a \,\in\, \text{alliés verrouillés}} \gamma_{c,a} + \sum_{e \,\in\, \text{ennemis verrouillés}} \delta_{c,e} + w \sum_{\hat e \,\in\, \text{ennemis prévus}} \delta_{c,\hat e} + \kappa(c)$$
 
 - $s_{c,r}$ : score de base du champion à ce rôle ;
-- $\gamma_{c,a}$ : bonus de synergie avec l'allié $a$ (en points de win rate, $0{,}03 = +3$ pts) ;
-- $\delta_{c,e}$ : bonus de counter contre l'ennemi $e$.
+- $\gamma_{c,a}$ : synergie avec l'allié $a$ (en points de win rate, $0{,}03 = +3$ pts), plafonnée à $\pm 0{,}04$ ;
+- $\delta_{c,e}$ : avantage de $c$ face à $e$, antisymétrique ($\delta_{e,c} = -\delta_{c,e}$), plafonné à $\pm 0{,}04$ ;
+- $w = 0{,}6$ (`PREDICTED_ENEMY_WEIGHT`) : un pick adverse prévu est incertain, il compte moins qu'un pick verrouillé ;
+- $\kappa(c)$ : besoins de la composition, à partir de 2 alliés connus :
 
-On retire ensuite les champions bannis et ceux déjà pris ailleurs, puis on trie par score décroissant. Le régime recommande les champions dont le score est au plus $\tau = 0{,}02$ sous le meilleur, avec **au moins 1** et **au plus 3** champions.
-La prévision est recalculée à chaque changement (pick, ban ou rôle) : la bande du slot passe alors sur « RECALCULÉ »
-et un point rouge marque les champions dont le score a été modifié (la raison s'affiche au survol, ex. « synergie avec Jinx +3 pt »).
+| Situation de l'équipe | Effet sur un candidat |
+|-----------------------|-----------------------|
+| aucun tank | +2 pts si le candidat est tank (« il manque une frontline ») |
+| aucun engage | +1,5 pt si le candidat a de l'engage |
+| aucune source de dégâts magiques | +2 pts si le candidat fait des dégâts magiques |
+| aucune source de dégâts physiques | +2 pts si le candidat fait des dégâts physiques |
+| déjà 3 sources du même type de dégâts | −1,5 pt pour un candidat du même type |
 
-**Tampon** (`evaluatePick`) : quand tu lock un champion $c$ dans un slot, la prévision est recalculée sans toi et
+On retire les champions bannis et ceux déjà pris, on trie par score décroissant, et le régime recommande les champions
+dont le score est au plus $\tau = 0{,}02$ (`FORECAST_GAP`) sous le meilleur, avec **au moins 1** et **au plus 3** champions.
+
+Tout est recalculé à chaque changement (pick, ban, rôle, camp) : une bande dont la liste change passe sur « RECALCULÉ »,
+et un point rouge marque les champions dont le score a été modifié par le contexte.
+
+### Tampon et résultat d'un pick
+
+`evaluatePick` refait la prévision **comme si le slot était encore vide**, c'est-à-dire la prévision que tu avais sous les yeux au moment de choisir :
 
 $$\text{tampon} = \begin{cases} \text{APPROUVÉ} & \text{si } c \text{ est parmi les recommandés} \\ \text{NON APPROUVÉ} & \text{sinon (avec les champions attendus)} \end{cases}$$
 
-Le résultat reste affiché dans la bande du slot : « APPROUVÉ » ou « NON APPROUVÉ » avec les champions attendus.
+Le tampon ne s'applique qu'à ton camp. Pour un pick adverse, la bande indique « PRÉVU » (le régime l'avait vu venir)
+ou « IMPRÉVU » (avec les champions attendus).
 
-**Source des scores** : `data/modele.js`, produit par le notebook de collecte (voir plus bas) :
+### Données de démonstration (tant que le modèle n'est pas entraîné)
+
+Sans `data/modele.js`, la page utilise des heuristiques écrites à la main, signalées dans la colonne centrale.
+**Elles ne viennent d'aucune game** et servent seulement à faire tourner l'interface :
+
+- `DEMO_POOLS` : 14 à 16 champions par rôle, avec un score de base qui baisse de 0,3 pt par rang ;
+- `DEMO_PROFILES` : type de dégâts et archétypes de chaque champion (tank, engage, bruiser, duelist, diver,
+  assassin, mage, poke, catcher, enchanter, marksman, hypercarry) ;
+- `ARCHETYPE_MATCHUPS` et `ARCHETYPE_SYNERGIES` : règles générales entre archétypes
+  (ex. assassin fort contre hypercarry, enchanter en synergie avec hypercarry) ;
+- `DEMO_COUNTERS` et `DEMO_SYNERGIES` : quelques relations précises entre champions, ajoutées aux règles d'archétypes.
+
+$\delta_{c,e}$ et $\gamma_{c,a}$ sont la somme des règles sur toutes les paires d'archétypes des deux champions,
+plus la relation précise si elle existe.
+
+### Format du modèle entraîné
+
+`data/modele.js`, produit par le notebook de collecte (voir plus bas) :
 
 ```js
 window.MODELE_DRAFT = {
@@ -204,13 +252,14 @@ window.MODELE_DRAFT = {
     ADC:     { /* ... */ },
     Support: { /* ... */ }
   },
-  synergies: { Lulu: { Jinx: 0.03 } },   // facultatif : bonus de Lulu si Jinx est allié
-  counters:  { Fiora: { Garen: 0.02 } }  // facultatif : bonus de Fiora si Garen est dans l'équipe adverse
+  synergies: { Lulu: { Jinx: 0.03 } },    // facultatif : bonus quand les deux sont alliés
+  counters:  { Fiora: { Garen: 0.02 } },  // facultatif : avantage de Fiora face à Garen (Garen perd autant)
+  profiles:  { Aatrox: "ad bruiser" }     // facultatif : dégâts + archétypes, pour les règles de composition
 };
 ```
 
-Sans ce fichier, la page utilise des listes de démonstration écrites à la main (`DEMO_POOLS`, 10 champions
-par rôle, avec quelques synergies et counters d'exemple) et l'indique dans la colonne centrale. **Ces prévisions de démonstration ne viennent d'aucune game.**
+Quand ce fichier est présent, les heuristiques de démonstration ne sont plus utilisées
+(sauf les profils, pour les champions que le modèle ne décrit pas).
 
 ---
 
