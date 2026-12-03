@@ -11,8 +11,8 @@ Une seule page HTML statique, rien à lancer pour l'utiliser. Objectif : +25 LP.
 index.html                          l'interface (HTML + CSS + JavaScript, un seul fichier)
 logo.png, favicon.png               le logo et l'icône de l'onglet
 scripts/telecharger_assets.py       télécharge la liste des champions, les icônes et le fond (Data Dragon)
-.github/workflows/deploiement.yml   déploiement automatique sur GitHub Pages
-icons/, assets/, data/              générés par le script (non versionnés)
+icons/, assets/, data/              générés par le script, pour l'usage hors ligne (non versionnés)
+.nojekyll                           indique à GitHub Pages de publier les fichiers tels quels
 ```
 
 ## Utilisation en local
@@ -23,13 +23,15 @@ icons/, assets/, data/              générés par le script (non versionnés)
 
 ## Déploiement sur GitHub Pages
 
-1. Pousser ce dossier sur GitHub (branche `main`).
-2. Dans le dépôt : Settings > Pages > Build and deployment > Source : **GitHub Actions**.
-3. Le workflow se lance à chaque push. Le site est ensuite à l'adresse
+Aucun workflow : GitHub Pages publie directement la branche `main`.
+
+1. Dans le dépôt : Settings > Pages > Build and deployment > Source : **Deploy from a branch**.
+2. Branch : `main`, dossier `/ (root)`, puis Save.
+3. Chaque `git push` met le site à jour en une minute environ, à l'adresse
    `https://<ton-pseudo>.github.io/<nom-du-depot>/`.
 
-Le workflow tourne aussi chaque jeudi matin pour récupérer les icônes du nouveau patch,
-et peut être relancé à la main depuis l'onglet Actions (Run workflow).
+En ligne, la liste des champions, les icônes et le fond viennent directement de Data Dragon,
+donc le site suit les nouveaux patchs sans rien faire.
 
 ---
 
@@ -127,7 +129,7 @@ $h \leftarrow (31h + \text{code}(c)) \bmod 360$, et $h$ final est la teinte. Un 
 3. Écrit `data/champions.js` (`window.CHAMPIONS_DATA = {...}`).
 4. Télécharge les icônes en parallèle (8 à la fois, `ThreadPoolExecutor`) et le fond `assets/fond.jpg`.
 
-Le workflow GitHub lance ce script avant chaque déploiement, donc le site en ligne a toujours les icônes du patch.
+Ce script ne sert que pour l'usage hors ligne : le site en ligne charge tout depuis Data Dragon.
 
 ## 7. Les indicateurs du panneau central
 
