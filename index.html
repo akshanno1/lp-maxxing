@@ -48,7 +48,8 @@ button,select,input{font:inherit;color:inherit}
 .col-head.red{color:var(--red);justify-content:flex-end}
 .col-head.small{font:600 13px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.08em;color:var(--muted);justify-content:center}
 .stack{display:flex;flex-direction:column;gap:10px}
-.ban-row{height:84px;display:grid;place-items:center}
+.board.forecasting{--slot-h:128px}
+.ban-row{height:var(--slot-h,84px);display:grid;place-items:center}
 .ban{position:relative;width:52px;height:52px;padding:0;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);cursor:pointer;overflow:hidden}
 .ban.blue{border-bottom:2px solid var(--blue)}
 .ban.red{border-bottom:2px solid var(--red)}
@@ -56,18 +57,19 @@ button,select,input{font:inherit;color:inherit}
 .ban:hover{background:var(--panel-2)}
 .ban .ico{width:100%;height:100%;border:0;filter:grayscale(1) brightness(.55)}
 .ban.filled::after{content:"BANNI";position:absolute;left:50%;top:50%;padding:1px 3px;font:400 11px/1 Anton,Impact,sans-serif;letter-spacing:.05em;color:var(--red);border:2px solid var(--red);background:rgba(11,5,5,.55);transform:translate(-50%,-50%) rotate(-18deg)}
-.slot{position:relative;height:84px;border:1px solid var(--line);border-left:3px solid var(--blue);background:linear-gradient(90deg,rgba(75,143,214,.16),var(--panel) 62%)}
+.slot{position:relative;height:var(--slot-h,84px);border:1px solid var(--line);border-left:3px solid var(--blue);background:linear-gradient(90deg,rgba(75,143,214,.16),var(--panel) 62%)}
 .slot.red{border-left:1px solid var(--line);border-right:3px solid var(--red);background:linear-gradient(270deg,rgba(227,18,27,.2),var(--panel) 62%)}
 .slot.is-next{border-color:var(--red);animation:glow 2.4s ease-in-out infinite}
-.slot.is-next::after{content:"À TOI, CAMARADE. NE DÉÇOIS PAS LE PARTI.";position:absolute;right:12px;bottom:-10px;padding:1px 7px;font:400 13px/1.3 Anton,Impact,sans-serif;letter-spacing:.04em;background:var(--red);color:var(--ink);border:1px solid #0b0505;transform:rotate(-2deg);pointer-events:none}
+.slot.is-next::after{content:"À TOI, CAMARADE. NE DÉÇOIS PAS LE PARTI.";position:absolute;right:12px;bottom:-10px;z-index:2;padding:1px 7px;font:400 13px/1.3 Anton,Impact,sans-serif;letter-spacing:.04em;background:var(--red);color:var(--ink);border:1px solid #0b0505;transform:rotate(-2deg);pointer-events:none}
 .slot.is-next.red::after{right:auto;left:12px;transform:rotate(2deg)}
+.board.forecasting .slot.is-next::after{bottom:auto;top:-11px}
 .lockin{height:14px;background:rgba(11,5,5,.85);border:1px solid var(--line);overflow:hidden}
 .lockin span{display:block;height:100%;width:0;background:repeating-linear-gradient(-45deg,var(--red) 0 8px,var(--blood) 8px 16px);transition:width .4s ease}
 .lockin-text{font:400 20px/1.15 Anton,Impact,sans-serif;margin:8px 0 0;color:var(--ink);letter-spacing:.03em;text-transform:uppercase}
 .slot.is-next.blue{border-left-color:var(--blue)}
 .slot.is-next.red{border-right-color:var(--red)}
 @keyframes glow{0%,100%{box-shadow:0 0 8px rgba(227,18,27,.25)}50%{box-shadow:0 0 28px rgba(227,18,27,.6)}}
-.pick-btn{display:flex;align-items:center;gap:12px;width:100%;height:100%;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer}
+.pick-btn{display:flex;align-items:center;gap:12px;width:100%;height:84px;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer}
 .slot.red .pick-btn{flex-direction:row-reverse;text-align:right}
 .pick-btn:hover{background:rgba(227,18,27,.08)}
 .ico{position:relative;flex:none;display:block;width:60px;height:60px;border:1px solid var(--gold-dim);background:#140707;overflow:hidden}
@@ -150,7 +152,7 @@ button,select,input{font:inherit;color:inherit}
 .fix{display:inline-block;margin-left:.35em;padding:0 5px;background:var(--ink);color:#0b0505;transform:rotate(-2deg);opacity:0;animation:correction 9s infinite;animation-delay:inherit}
 @keyframes censure{0%,28%{transform:scaleX(0)}36%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
 @keyframes correction{0%,40%{opacity:0;transform:translateY(-8px) rotate(-2deg)}46%,92%{opacity:1;transform:rotate(-2deg)}100%{opacity:0}}
-.stamp{position:absolute;left:50%;top:50%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;max-width:92%;padding:4px 12px 5px;border:3px solid var(--red);background:rgba(11,5,5,.88);color:var(--red);text-align:center;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg);animation:stamp-in .22s cubic-bezier(.2,1.6,.4,1) both,stamp-out .5s ease-in 2.4s forwards}
+.stamp{position:absolute;left:50%;top:50%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;width:max-content;max-width:94%;padding:4px 12px 5px;border:3px solid var(--red);background:rgba(11,5,5,.88);color:var(--red);text-align:center;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg);animation:stamp-in .22s cubic-bezier(.2,1.6,.4,1) both,stamp-out .5s ease-in 3.7s forwards}
 .stamp strong{font:400 24px/1 Anton,Impact,sans-serif;letter-spacing:.06em}
 .stamp small{font:600 11px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
 @keyframes stamp-in{from{opacity:0;transform:translate(-50%,-50%) rotate(-6deg) scale(2.4)}to{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}}
@@ -180,6 +182,7 @@ body.alert-lp .alert-frame{display:block}
 .verdict-odds{margin:0 0 22px;font:400 22px/1.2 Anton,Impact,sans-serif;letter-spacing:.04em;color:var(--red)}
 .verdict button{min-height:48px;padding:0 26px;background:var(--red);border:2px solid #0b0505;outline:1px solid var(--red);color:var(--ink);cursor:pointer;font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.06em}
 @media (prefers-reduced-motion:reduce){
+.fc-strip.changed{animation:none}
 #rays,.crt::before,.crt::after,.alert-frame,.alert-banner,.slot.shake{animation:none}
 .censor::after{animation:none;transform:scaleX(1)}
 .fix{animation:none;opacity:1}
@@ -187,6 +190,41 @@ body.alert-lp .alert-frame{display:block}
 .verdict-box{animation:none}
 #eye-look,.lid{transition:none}
 }
+
+/* Prévision du régime, affichée dans les slots */
+.fc-strip{position:absolute;left:0;right:0;bottom:0;height:44px;padding:0 12px;display:flex;align-items:center;gap:8px;border-top:1px dashed var(--line);background:rgba(11,5,5,.5)}
+.slot.red .fc-strip{flex-direction:row-reverse}
+.fc-label{flex:none;font:700 12px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--red)}
+.fc-icons{display:flex;gap:4px}
+.slot.red .fc-icons{flex-direction:row-reverse}
+.fc-icons .ico{width:30px;height:30px}
+.fc-icons>span:first-child .ico{border-color:var(--ink)}
+.fc-icons .mono{font-size:11px}
+.fc-icons>span{position:relative;display:block}
+.fc-bonus{position:absolute;right:-2px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--red);border:1px solid var(--ink)}
+.fc-strip.changed{animation:fc-pulse 1.4s ease-out}
+.fc-strip.changed .fc-label{color:var(--ink);background:var(--red);padding:2px 5px}
+@keyframes fc-pulse{0%{background:rgba(227,18,27,.7)}100%{background:rgba(11,5,5,.5)}}
+.fc-result{min-width:0;display:flex;align-items:center;gap:8px;font:600 13px/1.15 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.slot.red .fc-result{flex-direction:row-reverse;text-align:right}
+.fc-result strong{flex:none;padding:2px 7px;font:400 14px/1.1 Anton,Impact,sans-serif;letter-spacing:.05em}
+.fc-result.ok strong{background:var(--ink);color:#0b0505}
+.fc-result.ko strong{background:var(--blood);color:var(--ink)}
+.fc-result span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.alarm{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:20px;cursor:pointer;background:radial-gradient(ellipse at center,rgba(227,18,27,.92),rgba(90,6,10,.97) 75%);animation:alarm-flash .7s steps(2,jump-none) infinite}
+.alarm[hidden]{display:none}
+.alarm::before,.alarm::after{content:"";position:absolute;left:0;right:0;height:46px;background:repeating-linear-gradient(-45deg,#0b0505 0 22px,var(--red) 22px 44px)}
+.alarm::before{top:0}.alarm::after{bottom:0}
+.alarm-box{text-align:center;max-width:900px;animation:alarm-shake .4s linear infinite}
+.alarm-kicker{margin:0 0 8px;font:700 clamp(15px,2.4vw,22px)/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:var(--ink)}
+.alarm-title{margin:0;font:400 clamp(44px,10vw,120px)/.95 Anton,Impact,sans-serif;letter-spacing:.02em;color:var(--ink);text-shadow:0 6px 0 #0b0505}
+.alarm-sub{margin:18px 0 0;display:inline-block;padding:6px 18px;background:#0b0505;color:var(--ink);font:400 clamp(20px,3.6vw,38px)/1.15 Anton,Impact,sans-serif;letter-spacing:.05em;transform:rotate(-1.5deg)}
+.alarm-hint{margin:22px 0 0;font-size:14px;color:var(--ink);opacity:.85}
+@keyframes alarm-flash{0%{filter:brightness(1)}100%{filter:brightness(.62)}}
+@keyframes alarm-shake{25%{transform:translate(-3px,1px)}75%{transform:translate(3px,-1px)}}
+.stamp.approved{border-color:var(--ink);color:var(--ink);background:rgba(11,5,5,.92)}
+.stamp.approved small{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.alarm,.alarm-box{animation:none}}
 </style>
 </head>
 <body>
@@ -260,6 +298,7 @@ body.alert-lp .alert-frame{display:block}
         <div class="winbar"><span class="wb-blue" id="wb-blue" style="width:50%">Bleu 50 %</span><span class="wb-red" id="wb-red" style="width:50%">50 % Rouge</span></div>
         <p class="note">Modèle pas encore branché. Le Ministère annonce déjà 100 % de victoire. Toute contestation sera notée.</p>
       </div>
+      <p class="note" id="forecast-demo" hidden>Prévision de démonstration : le modèle n'est pas encore entraîné sur les games high elo (voir README).</p>
       <p class="sample" id="sample-note">Draft d'exemple. « Nouvelle draft » pour servir le Parti pour de vrai.</p>
       <p class="status" id="status">Chargement de la liste des champions…</p>
     </aside>
@@ -280,6 +319,14 @@ body.alert-lp .alert-frame{display:block}
   <div class="picker-foot"><button class="link" id="picker-clear" type="button">Vider ce slot</button><span id="picker-count"></span></div>
 </div>
 
+<div class="alarm" id="alarm" role="alert" hidden>
+  <div class="alarm-box">
+    <p class="alarm-kicker">Alerte du Ministère de l'Elo</p>
+    <h2 class="alarm-title">PRÉVISION EFFECTUÉE</h2>
+    <p class="alarm-sub">FAITES HONNEUR AU RÉGIME</p>
+    <p class="alarm-hint">Clique pour consulter la prévision</p>
+  </div>
+</div>
 <div class="crt" aria-hidden="true"></div>
 <div class="alert-frame" aria-hidden="true"></div>
 <div class="alert-banner" id="alert-banner" role="alert" hidden>ALERTE : RISQUE DE PERTE DE LP</div>
@@ -296,6 +343,8 @@ body.alert-lp .alert-frame{display:block}
 
 <!-- Généré par scripts/telecharger_assets.py. S'il manque, la page utilise sa liste intégrée. -->
 <script src="data/champions.js"></script>
+<!-- Optionnel : modèle entraîné (window.MODELE_DRAFT). S'il manque, une prévision de démonstration est utilisée. -->
+<script src="data/modele.js"></script>
 <script>
 {
 const DDRAGON = 'https://ddragon.leagueoflegends.com';
@@ -427,9 +476,33 @@ function computeNextAction() {
 }
 
 const boardElement = document.getElementById('board');
+let forecastActive = false;
+const lastForecastSignatures = {};
+
+function forecastMarkup(side, index, championId) {
+  if (!forecastActive) return '';
+  if (championId) {
+    const { approved, recommended } = evaluatePick(side, index);
+    const expected = approved ? 'conforme à la prévision' : 'attendu : ' + recommended.slice(0, 3).map(championName).join(', ');
+    return '<div class="fc-strip"><div class="fc-result ' + (approved ? 'ok' : 'ko') + '"><strong>' + (approved ? 'APPROUVÉ' : 'NON APPROUVÉ') + '</strong><span>' + escapeHtml(expected) + '</span></div></div>';
+  }
+  const details = rankedDetails(side, index).slice(0, FORECAST_SIZE);
+  const signature = details.map(detail => detail.championId).join(',');
+  const key = side + index;
+  const hasChanged = lastForecastSignatures[key] !== undefined && lastForecastSignatures[key] !== signature;
+  lastForecastSignatures[key] = signature;
+  const icons = details.map(detail => {
+    const tooltip = championName(detail.championId) + (detail.reasons.length ? ' : ' + detail.reasons.join(', ') : '');
+    return '<span title="' + escapeHtml(tooltip) + '">' + iconMarkup(detail.championId, 'sm') + (detail.reasons.length ? '<i class="fc-bonus" aria-hidden="true"></i>' : '') + '</span>';
+  }).join('');
+  return '<div class="fc-strip' + (hasChanged ? ' changed' : '') + '" aria-label="Prévision du régime"><span class="fc-label">' + (hasChanged ? 'Recalculé' : 'Régime') + '</span><span class="fc-icons">' + icons + '</span></div>';
+}
 
 function renderBoard() {
   const nextAction = computeNextAction();
+  forecastActive = nextAction.bansFilled === 10;
+  if (!forecastActive) Object.keys(lastForecastSignatures).forEach(key => delete lastForecastSignatures[key]);
+  boardElement.classList.toggle('forecasting', forecastActive);
   for (const side of SIDES) {
     document.getElementById('bans-' + side).innerHTML = draftState.bans[side].map((championId, index) => {
       const label = 'Ban ' + (index + 1) + ' ' + SIDE_LABEL[side] + (championId ? ', ' + championName(championId) : '');
@@ -441,10 +514,11 @@ function renderBoard() {
       const isNext = nextAction.phase === 'pick' && nextAction.side === side && nextAction.index === index;
       const roleOptions = ROLES.map(role => '<option' + (role === draftState.roles[side][index] ? ' selected' : '') + '>' + role + '</option>').join('');
       const nameMarkup = championId ? '<span class="name">' + escapeHtml(championName(championId)) + '</span>' : '<span class="name empty">Choisir un champion</span>';
-      return '<div class="slot ' + side + (isNext ? ' is-next' : '') + '"><button type="button" class="pick-btn" data-kind="pick" data-side="' + side + '" data-index="' + index + '" aria-label="Pick ' + number + ' ' + SIDE_LABEL[side] + '">' + iconMarkup(championId) + '<span class="txt"><span class="order">Pick ' + number + '</span>' + nameMarkup + '</span></button><select class="role" data-side="' + side + '" data-index="' + index + '" aria-label="Rôle du pick ' + number + '">' + roleOptions + '</select></div>';
+      return '<div class="slot ' + side + (isNext ? ' is-next' : '') + '"><button type="button" class="pick-btn" data-kind="pick" data-side="' + side + '" data-index="' + index + '" aria-label="Pick ' + number + ' ' + SIDE_LABEL[side] + '">' + iconMarkup(championId) + '<span class="txt"><span class="order">Pick ' + number + '</span>' + nameMarkup + '</span></button><select class="role" data-side="' + side + '" data-index="' + index + '" aria-label="Rôle du pick ' + number + '">' + roleOptions + '</select>' + forecastMarkup(side, index, championId) + '</div>';
     }).join('');
   }
   renderCentre(nextAction);
+  document.getElementById('forecast-demo').hidden = !(forecastActive && !hasTrainedModel());
   bindIconFallbacks(boardElement);
 }
 
@@ -646,14 +720,125 @@ function closePicker(restoreFocus) {
 function setSlot(championId) {
   const { kind, side, index } = pickerContext;
   const phaseBefore = computeNextAction().phase;
+  const bansBefore = computeNextAction().bansFilled;
   if (kind === 'pick') draftState.picks[side][index] = championId;
   else draftState.bans[side][index] = championId;
   isExampleDraft = false;
   afterChange();
   closePicker(true);
+  if (kind === 'ban' && bansBefore < 10 && computeNextAction().bansFilled === 10) showForecastAlarm();
   if (kind === 'pick' && championId) stampSlot(side, index);
   if (phaseBefore !== 'done' && computeNextAction().phase === 'done') setTimeout(showVerdict, 900);
 }
+
+
+// ---------- Prévision du régime ----------
+// Format de data/modele.js : window.MODELE_DRAFT = { patch: '16.x', scores: { Top: { Aatrox: 0.53, ... }, Jungle: {...}, Mid: {...}, ADC: {...}, Support: {...} } }
+// Un score de base par champion et par rôle (plus haut = meilleur choix). Sans ce fichier, on utilise DEMO_POOLS.
+// Facultatif, pour que la prévision s'adapte aux picks verrouillés (bonus en points de win rate, ex. 0.03 = +3 pts) :
+//   synergies: { Lulu: { Jinx: 0.03 } }    bonus de Lulu si Jinx est dans son équipe
+//   counters:  { Fiora: { Garen: 0.02 } }   bonus de Fiora si Garen est dans l'équipe adverse
+const FORECAST_SIZE = 5;
+const DEMO_POOLS = {
+  Top: ['Aatrox', 'Camille', 'Darius', 'Fiora', 'Jax', 'Renekton', 'Sett', 'Ornn', 'Garen', 'Malphite'],
+  Jungle: ['LeeSin', 'Viego', 'Kayn', 'Graves', 'Elise', 'Hecarim', 'Sejuani', 'JarvanIV', 'Vi', 'Nidalee'],
+  Mid: ['Ahri', 'Syndra', 'Orianna', 'Viktor', 'Zed', 'Yone', 'Sylas', 'Akali', 'Azir', 'Vex'],
+  ADC: ['Jinx', 'Kaisa', 'Ezreal', 'Jhin', 'Caitlyn', 'Ashe', 'Vayne', 'Lucian', 'Draven', 'Xayah'],
+  Support: ['Thresh', 'Nautilus', 'Lulu', 'Leona', 'Rakan', 'Alistar', 'Nami', 'Braum', 'Soraka', 'Pyke']
+};
+const DEMO_SYNERGIES = {
+  Lulu: { Jinx: 0.03, Kaisa: 0.02 }, Rakan: { Xayah: 0.04 }, Leona: { Draven: 0.03, Jhin: 0.01 },
+  Nautilus: { Ashe: 0.02, Caitlyn: 0.02 }, Braum: { Jinx: 0.02, Vayne: 0.02 }, Thresh: { Lucian: 0.03, Kaisa: 0.01 },
+  Nami: { Lucian: 0.03, Ezreal: 0.02 }, Soraka: { Vayne: 0.02, Draven: 0.01 }, Alistar: { Jhin: 0.02, Caitlyn: 0.02 },
+  Xayah: { Rakan: 0.04 }, Jinx: { Lulu: 0.03, Braum: 0.02 }, Lucian: { Nami: 0.03, Thresh: 0.03 }, Draven: { Leona: 0.03 },
+  Orianna: { Viego: 0.02, Hecarim: 0.02 }, Sejuani: { Orianna: 0.02, Jinx: 0.01 }, Hecarim: { Orianna: 0.02 }
+};
+const DEMO_COUNTERS = {
+  Darius: { Fiora: 0.02, Jax: 0.01 }, Renekton: { Camille: 0.02, Aatrox: 0.01 }, Malphite: { Fiora: 0.02, Jax: 0.02 },
+  Fiora: { Garen: 0.02, Ornn: 0.01 }, Jax: { Sett: 0.01 }, Zed: { Ahri: 0.01, Orianna: 0.01 }, Viktor: { Zed: 0.02, Akali: 0.01 },
+  Syndra: { Zed: 0.02, Yone: 0.01 }, Ezreal: { Ashe: 0.01 }, Caitlyn: { Jinx: 0.02, Ezreal: 0.02 }, Draven: { Kaisa: 0.01 },
+  Leona: { Lucian: 0.02, Ashe: 0.02 }, Nautilus: { Rakan: 0.02, Nami: 0.01 }, Pyke: { Lulu: 0.01 }
+};
+function hasTrainedModel() {
+  return Boolean(window.MODELE_DRAFT && window.MODELE_DRAFT.scores);
+}
+function roleScores(role) {
+  if (hasTrainedModel() && window.MODELE_DRAFT.scores[role]) return window.MODELE_DRAFT.scores[role];
+  const scores = {};
+  (DEMO_POOLS[role] || []).forEach((championId, rank) => { scores[championId] = 0.56 - 0.01 * rank; });
+  return scores;
+}
+function relationTable(tableName, demoTable) {
+  return (hasTrainedModel() && window.MODELE_DRAFT[tableName]) || (hasTrainedModel() ? {} : demoTable);
+}
+// Picks déjà verrouillés, hors slot (side, index) : alliés et ennemis de ce slot.
+function lockedPicksAround(side, index) {
+  const enemySide = side === 'blue' ? 'red' : 'blue';
+  return {
+    allies: draftState.picks[side].filter((championId, otherIndex) => championId && otherIndex !== index),
+    enemies: draftState.picks[enemySide].filter(Boolean)
+  };
+}
+// Score d'un champion pour un slot = score de base du rôle + bonus de synergie avec les alliés verrouillés
+// + bonus de counter contre les ennemis verrouillés. `reasons` explique chaque bonus.
+function candidateScore(championId, role, side, index) {
+  const synergies = relationTable('synergies', DEMO_SYNERGIES);
+  const counters = relationTable('counters', DEMO_COUNTERS);
+  const { allies, enemies } = lockedPicksAround(side, index);
+  let score = roleScores(role)[championId];
+  const reasons = [];
+  for (const allyId of allies) {
+    const bonus = (synergies[championId] || {})[allyId] || 0;
+    if (bonus) { score += bonus; reasons.push('synergie avec ' + championName(allyId) + ' ' + formatPoints(bonus)); }
+  }
+  for (const enemyId of enemies) {
+    const bonus = (counters[championId] || {})[enemyId] || 0;
+    if (bonus) { score += bonus; reasons.push('contre ' + championName(enemyId) + ' ' + formatPoints(bonus)); }
+  }
+  return { championId, score, reasons };
+}
+function formatPoints(bonus) {
+  return (bonus > 0 ? '+' : '') + (bonus * 100).toFixed(0).replace('-0', '0') + ' pt';
+}
+// Candidats recommandés pour le slot (camp, index), meilleurs en premier.
+// Exclut les bans et les champions déjà choisis ailleurs ; le champion du slot lui-même reste candidat.
+function rankedDetails(side, index) {
+  const role = draftState.roles[side][index];
+  const unavailable = new Set();
+  for (const otherSide of SIDES) {
+    draftState.bans[otherSide].forEach(championId => { if (championId) unavailable.add(championId); });
+    draftState.picks[otherSide].forEach((championId, otherIndex) => {
+      if (championId && !(otherSide === side && otherIndex === index)) unavailable.add(championId);
+    });
+  }
+  return Object.keys(roleScores(role))
+    .filter(championId => championsById.has(championId) && !unavailable.has(championId))
+    .map(championId => candidateScore(championId, role, side, index))
+    .sort((first, second) => second.score - first.score);
+}
+function rankedCandidates(side, index) {
+  return rankedDetails(side, index).map(detail => detail.championId);
+}
+function evaluatePick(side, index) {
+  const championId = draftState.picks[side][index];
+  const recommended = rankedCandidates(side, index).slice(0, FORECAST_SIZE);
+  return { approved: recommended.includes(championId), recommended };
+}
+const alarmElement = document.getElementById('alarm');
+let alarmTimer = null;
+function showForecastAlarm() {
+  alarmElement.hidden = false;
+  document.getElementById('announce').textContent = 'Prévision effectuée. Faites honneur au régime.';
+  clearTimeout(alarmTimer);
+  alarmTimer = setTimeout(hideForecastAlarm, 4500);
+}
+function hideForecastAlarm() {
+  clearTimeout(alarmTimer);
+  if (alarmElement.hidden) return;
+  alarmElement.hidden = true;
+}
+alarmElement.addEventListener('click', hideForecastAlarm);
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !alarmElement.hidden) hideForecastAlarm(); });
 
 const DISAPPROVAL_MESSAGES = [
   'Lock in exigé. Sinon : aura à zéro.',
@@ -666,15 +851,19 @@ function stampSlot(side, index) {
   const trigger = boardElement.querySelector('.pick-btn[data-side="' + side + '"][data-index="' + index + '"]');
   if (!trigger) return;
   const slotElement = trigger.closest('.slot');
-  const message = DISAPPROVAL_MESSAGES[Math.floor(Math.random() * DISAPPROVAL_MESSAGES.length)];
+  const { approved, recommended } = evaluatePick(side, index);
+  const message = approved
+    ? 'Conforme à la prévision. Le régime est satisfait, pour l\'instant.'
+    : DISAPPROVAL_MESSAGES[Math.floor(Math.random() * DISAPPROVAL_MESSAGES.length)] + (recommended.length ? ' Le régime attendait : ' + recommended.slice(0, 3).map(championName).join(', ') + '.' : '');
+  const title = approved ? 'APPROUVÉ' : 'NON APPROUVÉ';
   const stamp = document.createElement('div');
-  stamp.className = 'stamp';
+  stamp.className = 'stamp' + (approved ? ' approved' : '');
   stamp.setAttribute('aria-hidden', 'true');
-  stamp.innerHTML = '<strong>NON APPROUVÉ</strong><small>' + escapeHtml(message) + '</small>';
+  stamp.innerHTML = '<strong>' + title + '</strong><small>' + escapeHtml(message) + '</small>';
   slotElement.appendChild(stamp);
-  slotElement.classList.add('shake');
-  document.getElementById('announce').textContent = 'Non approuvé. ' + message;
-  setTimeout(() => stamp.remove(), 3000);
+  if (!approved) slotElement.classList.add('shake');
+  document.getElementById('announce').textContent = title + '. ' + message;
+  setTimeout(() => stamp.remove(), approved ? 2600 : 4200);
 }
 
 // Projection : sera alimentée par le modèle via window.LPmaxxing.setWinProbability(probabiliteBleu)
