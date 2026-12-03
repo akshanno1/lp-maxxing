@@ -1,0 +1,8 @@
+# Fichiers générés par scripts/telecharger_assets.py
+# (recréés automatiquement à chaque déploiement GitHub Pages)
+icons/
+assets/fond.jpg
+data/champions.js
+
+__pycache__/
+.DS_Store

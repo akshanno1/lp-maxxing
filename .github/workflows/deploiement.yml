@@ -1,0 +1,50 @@
+# Déploie l'interface sur GitHub Pages.
+# À chaque push sur main, chaque jeudi matin (les patchs sortent le mercredi) ou à la main :
+# télécharge les icônes Data Dragon du dernier patch, puis publie le site.
+name: Déploiement GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploiement:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement_pages.outputs.page_url }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Télécharger les assets Data Dragon
+        run: python scripts/telecharger_assets.py
+
+      - name: Configurer GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Préparer le site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: .
+
+      - name: Publier
+        id: deploiement_pages
+        uses: actions/deploy-pages@v5
