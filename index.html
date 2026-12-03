@@ -291,6 +291,7 @@ body.alert-lp .alert-frame{display:block}
         <p class="label">Indice de loyauté</p>
         <div class="lockin"><span id="lockin-fill"></span></div>
         <p class="lockin-text" id="lockin-text"></p>
+        <p class="note" id="lockin-note"></p>
       </div>
       <div class="panel">
         <p class="label">Projection officielle du Ministère</p>
@@ -486,7 +487,7 @@ function forecastMarkup(side, index, championId) {
     const expected = approved ? 'conforme à la prévision' : 'attendu : ' + recommended.slice(0, 3).map(championName).join(', ');
     return '<div class="fc-strip"><div class="fc-result ' + (approved ? 'ok' : 'ko') + '"><strong>' + (approved ? 'APPROUVÉ' : 'NON APPROUVÉ') + '</strong><span>' + escapeHtml(expected) + '</span></div></div>';
   }
-  const details = rankedDetails(side, index).slice(0, FORECAST_SIZE);
+  const details = recommendedFrom(rankedDetails(side, index));
   const signature = details.map(detail => detail.championId).join(',');
   const key = side + index;
   const hasChanged = lastForecastSignatures[key] !== undefined && lastForecastSignatures[key] !== signature;
@@ -536,7 +537,7 @@ function renderCentre(nextAction) {
     nextElement.textContent = 'Draft terminée';
     hintElement.textContent = 'Maintenant va chercher tes LP. 📈';
   }
-  renderLockIn(nextAction);
+  renderLockIn();
   document.getElementById('order-strip').innerHTML = PICK_GROUPS.map(group => '<span class="grp">' + group.map(orderPosition => {
     const [side, index] = PICK_ORDER[orderPosition];
     const championId = draftState.picks[side][index];
@@ -547,19 +548,35 @@ function renderCentre(nextAction) {
   document.getElementById('sample-note').hidden = !isExampleDraft;
 }
 
-const LOCK_IN_LEVELS = [
-  [0, 'Citoyen suspect'],
-  [0.01, 'Sous surveillance'],
-  [0.25, 'Loyauté en hausse'],
-  [0.5, 'Camarade fiable'],
-  [0.75, 'Héros de la Faille'],
-  [1, '+25 LP OU LE GOULAG']
+// Indice de loyauté = moyenne, sur les picks de ton camp, de la conformité à la prévision du régime.
+// Il part à 100 % et baisse à chaque pick qui s'écarte des champions recommandés.
+const LOYALTY_LEVELS = [
+  [0, 'Traître : dossier transmis'],
+  [0.25, 'Citoyen suspect'],
+  [0.5, 'Sous surveillance'],
+  [0.7, 'Camarade fiable'],
+  [0.9, 'Héros de la Faille'],
+  [1, 'Irréprochable']
 ];
-function renderLockIn(nextAction) {
-  const lockInRatio = (nextAction.bansFilled + nextAction.picksFilled) / 20;
-  const level = LOCK_IN_LEVELS.filter(([threshold]) => lockInRatio >= threshold).pop();
-  document.getElementById('lockin-fill').style.width = Math.round(lockInRatio * 100) + '%';
-  document.getElementById('lockin-text').textContent = level[1] + ' · ' + Math.round(lockInRatio * 100) + ' %';
+function computeLoyalty() {
+  const lockedIndexes = [0, 1, 2, 3, 4].filter(index => draftState.picks[userSide][index]);
+  if (!lockedIndexes.length) return { ratio: 1, approvedCount: 0, lockedCount: 0 };
+  const evaluations = lockedIndexes.map(index => evaluatePick(userSide, index));
+  return {
+    ratio: evaluations.reduce((total, evaluation) => total + evaluation.loyalty, 0) / evaluations.length,
+    approvedCount: evaluations.filter(evaluation => evaluation.approved).length,
+    lockedCount: evaluations.length
+  };
+}
+function renderLockIn() {
+  const { ratio, approvedCount, lockedCount } = computeLoyalty();
+  const percent = Math.round(ratio * 100);
+  const level = LOYALTY_LEVELS.filter(([threshold]) => ratio >= threshold - 1e-9).pop();
+  document.getElementById('lockin-fill').style.width = percent + '%';
+  document.getElementById('lockin-text').textContent = level[1] + ' · ' + percent + ' %';
+  document.getElementById('lockin-note').textContent = lockedCount
+    ? approvedCount + ' pick' + (approvedCount > 1 ? 's' : '') + ' sur ' + lockedCount + ' conforme' + (approvedCount > 1 ? 's' : '') + ' à la prévision (camp ' + SIDE_LABEL[userSide].toLowerCase() + ').'
+    : 'Aucun pick à juger. Chaque écart à la prévision sera retenu contre toi.';
 }
 
 const TICKER_SLOGANS = [
@@ -738,7 +755,10 @@ function setSlot(championId) {
 // Facultatif, pour que la prévision s'adapte aux picks verrouillés (bonus en points de win rate, ex. 0.03 = +3 pts) :
 //   synergies: { Lulu: { Jinx: 0.03 } }    bonus de Lulu si Jinx est dans son équipe
 //   counters:  { Fiora: { Garen: 0.02 } }   bonus de Fiora si Garen est dans l'équipe adverse
-const FORECAST_SIZE = 5;
+// Le régime recommande les champions dont le score est au plus FORECAST_GAP sous le meilleur
+// (toujours au moins 1, au plus FORECAST_MAX). 0.02 = 2 points de win rate.
+const FORECAST_GAP = 0.02;
+const FORECAST_MAX = 3;
 const DEMO_POOLS = {
   Top: ['Aatrox', 'Camille', 'Darius', 'Fiora', 'Jax', 'Renekton', 'Sett', 'Ornn', 'Garen', 'Malphite'],
   Jungle: ['LeeSin', 'Viego', 'Kayn', 'Graves', 'Elise', 'Hecarim', 'Sejuani', 'JarvanIV', 'Vi', 'Nidalee'],
@@ -819,10 +839,22 @@ function rankedDetails(side, index) {
 function rankedCandidates(side, index) {
   return rankedDetails(side, index).map(detail => detail.championId);
 }
+function recommendedFrom(details) {
+  if (!details.length) return [];
+  const bestScore = details[0].score;
+  return details.filter((detail, rank) => rank === 0 || bestScore - detail.score <= FORECAST_GAP + 1e-9).slice(0, FORECAST_MAX);
+}
+// Évalue le champion verrouillé dans le slot par rapport à la prévision recalculée sans lui.
+// loyalty : 1 si recommandé, puis baisse linéairement jusqu'à 0 quand l'écart au meilleur score atteint 3 x FORECAST_GAP.
 function evaluatePick(side, index) {
   const championId = draftState.picks[side][index];
-  const recommended = rankedCandidates(side, index).slice(0, FORECAST_SIZE);
-  return { approved: recommended.includes(championId), recommended };
+  const details = rankedDetails(side, index);
+  const recommendedDetails = recommendedFrom(details);
+  const approved = recommendedDetails.some(detail => detail.championId === championId);
+  const pickedDetail = details.find(detail => detail.championId === championId);
+  const gap = pickedDetail ? details[0].score - pickedDetail.score : Infinity;
+  const loyalty = approved ? 1 : Math.max(0, 1 - (gap - FORECAST_GAP) / (2 * FORECAST_GAP));
+  return { approved, loyalty, gap, recommended: recommendedDetails.map(detail => detail.championId) };
 }
 const alarmElement = document.getElementById('alarm');
 let alarmTimer = null;
@@ -896,6 +928,7 @@ document.querySelector('.camp').addEventListener('click', event => {
   userSide = button.dataset.camp;
   try { localStorage.setItem(CAMP_STORAGE_KEY, userSide); } catch (error) {}
   renderProjection();
+  renderLockIn();
 });
 
 const verdictElement = document.getElementById('verdict');

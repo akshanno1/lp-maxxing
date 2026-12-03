@@ -131,11 +131,15 @@ Le workflow GitHub lance ce script avant chaque déploiement, donc le site en li
 
 ## 7. Les indicateurs du panneau central
 
-**Indice de loyauté** : la part de la draft déjà remplie,
+**Indice de loyauté** : il part à 100 % et mesure à quel point tes picks (ceux de ton camp) suivent la prévision du régime.
+Pour chaque pick, avec $\Delta$ l'écart entre le score du meilleur champion recommandé et celui du champion choisi,
+et $\tau$ = `FORECAST_GAP` (0,02, soit 2 points de win rate) :
 
-$$\text{loyauté} = \frac{\text{bans remplis} + \text{picks remplis}}{20}$$
+$$\ell_i = \begin{cases} 1 & \text{si le champion fait partie des recommandés} \\ \max\left(0,\; 1 - \dfrac{\Delta - \tau}{2\tau}\right) & \text{sinon} \end{cases}
+\qquad \text{loyauté} = \frac{1}{n}\sum_{i=1}^{n} \ell_i$$
 
-Le titre affiché (« Citoyen suspect », « Camarade fiable »…) dépend du palier atteint (0, 1 %, 25 %, 50 %, 75 %, 100 %).
+Un champion absent du modèle pour ce rôle (écart infini) vaut $\ell_i = 0$. Le titre affiché (« Traître », « Citoyen suspect »,
+« Sous surveillance », « Camarade fiable », « Héros de la Faille », « Irréprochable ») dépend des paliers 0, 25, 50, 70, 90 et 100 %.
 
 **Projection officielle** : la probabilité de victoire de l'équipe bleue $p_{\text{bleu}}$. Celle du camp de
 l'utilisateur est
@@ -167,8 +171,8 @@ Tous les effets s'arrêtent si l'option « réduire les animations » est activ�
 ## 9. La prévision du régime
 
 Dès que les 10 bans sont posés, une grosse alarme « PRÉVISION EFFECTUÉE » s'affiche (clic ou 4,5 s pour la fermer).
-La prévision apparaît ensuite **dans chaque slot de pick** : une bande « Régime » sous le slot montre les 5 champions
-recommandés pour son rôle (le premier a un liseré clair).
+La prévision apparaît ensuite **dans chaque slot de pick** : une bande « Régime » sous le slot montre les champions
+recommandés pour son rôle (1 à 3, le premier a un liseré clair).
 
 **Calcul** (`rankedDetails`) : pour un slot dont le rôle est $r$, le score d'un champion $c$ s'adapte aux picks déjà verrouillés :
 
@@ -178,13 +182,13 @@ $$s(c) = s_{c,r} + \sum_{a \in \text{alliés verrouillés}} \gamma_{c,a} + \sum_
 - $\gamma_{c,a}$ : bonus de synergie avec l'allié $a$ (en points de win rate, $0{,}03 = +3$ pts) ;
 - $\delta_{c,e}$ : bonus de counter contre l'ennemi $e$.
 
-On retire ensuite les champions bannis et ceux déjà pris ailleurs, on trie par score décroissant et on garde les 5 premiers.
+On retire ensuite les champions bannis et ceux déjà pris ailleurs, puis on trie par score décroissant. Le régime recommande les champions dont le score est au plus $\tau = 0{,}02$ sous le meilleur, avec **au moins 1** et **au plus 3** champions.
 La prévision est recalculée à chaque changement (pick, ban ou rôle) : la bande du slot passe alors sur « RECALCULÉ »
 et un point rouge marque les champions dont le score a été modifié (la raison s'affiche au survol, ex. « synergie avec Jinx +3 pt »).
 
 **Tampon** (`evaluatePick`) : quand tu lock un champion $c$ dans un slot, la prévision est recalculée sans toi et
 
-$$\text{tampon} = \begin{cases} \text{APPROUVÉ} & \text{si } c \in \text{top 5 du rôle} \\ \text{NON APPROUVÉ} & \text{sinon (avec les 3 champions attendus)} \end{cases}$$
+$$\text{tampon} = \begin{cases} \text{APPROUVÉ} & \text{si } c \text{ est parmi les recommandés} \\ \text{NON APPROUVÉ} & \text{sinon (avec les champions attendus)} \end{cases}$$
 
 Le résultat reste affiché dans la bande du slot : « APPROUVÉ » ou « NON APPROUVÉ » avec les champions attendus.
 
