@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LPmaxxing · Attente d'une game</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE même ministère que la page de draft : solennel, autoritaire, jamais méchant ; ici le Parti attend et rassure
+   IDEA l'écran de veille du Ministère : un sceau qui pulse tant qu'aucune draft n'est ouverte
+   PICTURE le sceau (étoile dans un disque) au centre, des anneaux de radar qui s'élargissent, le grade du joueur en médaille à côté
+   COLOUR noir #0b0505, rouge Parti #e3121b, rouge sang #8e0b10, crème affiche #f3e6d3 ; un accent par grade (fer, bronze, argent, or, platine, émeraude, diamant, master)
+   TYPE Anton pour l'état et les slogans, Oswald majuscule pour les titres de panneaux, Inter pour les libellés
+   LAYOUT laptop: sceau et état au centre, deux panneaux dessous (grade, état du système) ; phone: tout en colonne */
+:root{color-scheme:dark;--bg:#0b0505;--panel:rgba(16,7,7,.86);--panel-2:rgba(30,10,10,.94);--ink:#f3e6d3;--muted:#b19d93;--blue:#4b8fd6;--red:#e3121b;--blood:#8e0b10;--line:rgba(227,18,27,.38)}
+*{box-sizing:border-box;min-width:0}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.scene{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#0b0505}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.splash{position:absolute;inset:0;background-position:center;background-size:cover;background-repeat:no-repeat;filter:grayscale(1) contrast(1.25) brightness(.55);mix-blend-mode:luminosity;opacity:.3}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(142,11,16,.25),rgba(142,11,16,.25)),radial-gradient(ellipse at 50% 35%,rgba(11,5,5,.25),rgba(11,5,5,.94) 75%)}
+#rays{transform-box:view-box;transform-origin:500px 180px;animation:spin 240s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.wrap{max-width:1040px;margin:0 auto;padding:22px max(16px,3vw) 28px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.logo{width:clamp(160px,22vw,250px);height:auto;filter:drop-shadow(0 8px 24px rgba(227,18,27,.45))}
+.eye{width:78px;height:auto;filter:drop-shadow(0 0 12px rgba(227,18,27,.55))}
+#eye-look{transition:transform .14s ease-out}
+.lid{transform-box:fill-box;transform-origin:top;transform:scaleY(0);transition:transform .07s ease-in}
+.eye.blink .lid{transform:scaleY(1)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ticker{overflow:hidden;margin:18px 0 0;transform:rotate(-1deg);background:var(--red);color:var(--ink);border-block:3px solid #0b0505;outline:1px solid var(--red);box-shadow:0 10px 30px rgba(227,18,27,.3)}
+.ticker-track{display:flex;width:max-content;animation:defile 38s linear infinite}
+.ticker-track>span{padding:7px 0;font:400 19px/1.2 Anton,Impact,sans-serif;letter-spacing:.03em;white-space:nowrap}
+.ticker-track>span::after{content:"★";margin:0 18px;color:#0b0505}
+@keyframes defile{to{transform:translateX(-50%)}}
+
+main{flex:1;display:flex;flex-direction:column;gap:26px;padding-top:26px}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}
+.seal-wrap{position:relative;width:clamp(150px,22vw,210px);aspect-ratio:1;display:grid;place-items:center}
+.ring{position:absolute;inset:0;border:2px solid var(--red);border-radius:50%;opacity:0;animation:radar 3.6s ease-out infinite}
+.ring:nth-child(2){animation-delay:1.2s}
+.ring:nth-child(3){animation-delay:2.4s}
+@keyframes radar{0%{transform:scale(.55);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+.seal{position:relative;width:62%;height:auto;filter:drop-shadow(0 0 22px rgba(227,18,27,.55))}
+.seal-star{transform-box:fill-box;transform-origin:center;animation:turn 40s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.state{margin:0;font:400 clamp(34px,6.4vw,64px)/1.05 Anton,Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff;text-shadow:-3px 0 rgba(75,143,214,.7),3px 0 rgba(227,18,27,.9)}
+.dots span{animation:blink 1.4s infinite both}
+.dots span:nth-child(2){animation-delay:.25s}
+.dots span:nth-child(3){animation-delay:.5s}
+@keyframes blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
+.state-sub{margin:0;max-width:46ch;font:400 clamp(17px,2.2vw,22px)/1.2 Anton,Impact,sans-serif;letter-spacing:.03em;text-transform:uppercase;color:var(--ink)}
+.state-sub strong{color:var(--red);font-weight:400}
+body.is-draft .state{text-shadow:-3px 0 rgba(75,143,214,.7),3px 0 rgba(227,18,27,.9),0 0 26px rgba(227,18,27,.65)}
+body.is-draft .ring{animation-duration:1.4s}
+body.is-draft .ring:nth-child(2){animation-delay:.45s}
+body.is-draft .ring:nth-child(3){animation-delay:.9s}
+.enter{display:none;margin-top:6px}
+body.is-draft .enter{display:inline-flex;align-items:center}
+
+.panels{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--red);padding:14px 16px}
+.label{font:600 13px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--red);margin:0 0 10px}
+button,input{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;background:var(--panel-2);border:1px solid var(--red);color:var(--ink);cursor:pointer;font:600 15px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.btn:hover{background:var(--red)}
+.btn:focus-visible,.rank-slot:focus-visible,.rank-option:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+.rank-head{display:flex;align-items:center;gap:14px}
+.rank-slot{flex:none;width:92px;height:92px;padding:6px;display:grid;place-items:center;background:rgba(11,5,5,.7);border:2px dashed var(--muted);cursor:pointer;color:var(--muted);font:400 44px/1 Anton,Impact,sans-serif}
+.rank-slot:hover{border-color:var(--red);color:var(--ink)}
+.rank-slot.filled{border-style:solid;border-color:var(--rank-colour,var(--red))}
+.rank-slot svg{width:100%;height:100%}
+.rank-name{margin:0;font:700 26px/1.1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.hint{color:var(--muted);font-size:13px;margin:4px 0 0}
+.rank-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.rank-grid[hidden]{display:none}
+.rank-option{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px 6px;background:rgba(11,5,5,.7);border:1px solid var(--line);cursor:pointer;font:600 12px/1.1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.rank-option svg{width:56px;height:56px}
+.rank-option:hover{background:var(--panel-2);border-color:var(--rank-colour,var(--red))}
+.rank-option[aria-pressed=true]{border-color:var(--rank-colour,var(--red));background:rgba(227,18,27,.14)}
+.rank-option.all{grid-column:1/-1;flex-direction:row;justify-content:center;min-height:44px;font-size:13px}
+
+.rows{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid rgba(227,18,27,.2)}
+.row:last-child{border-bottom:0;padding-bottom:0}
+.row-name{font:600 15px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.row-value{display:flex;align-items:center;gap:8px;font:600 15px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase;text-align:right}
+.lamp{flex:none;width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.lamp.ok{background:#3fcf7a;box-shadow:0 0 8px #3fcf7a}
+.lamp.bad{background:var(--red);box-shadow:0 0 8px var(--red)}
+.lamp.wait{background:#e0b43a;box-shadow:0 0 8px #e0b43a}
+
+footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.5}
+footer p{margin:0 0 4px}
+.devbar{display:none;margin-top:14px;padding:10px 12px;background:var(--panel);border:1px dashed var(--muted);gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+body.dev .devbar{display:flex}
+.devbar .btn{min-height:36px;padding:0 12px;font-size:13px}
+
+@media (max-width:720px){.panels{grid-template-columns:minmax(0,1fr)}.rank-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){#rays,.ticker-track,.ring,.seal-star,.dots span{animation:none}.ring{opacity:.35;transform:scale(1.2)}.dots span{opacity:1}}
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true">
+  <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="glow" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#5a0a0e"/><stop offset=".55" stop-color="#1c0606"/><stop offset="1" stop-color="#0b0505"/></radialGradient>
+    </defs>
+    <rect width="1000" height="1000" fill="url(#glow)"/>
+    <g id="rays" fill="#e3121b" opacity=".09"></g>
+  </svg>
+  <div class="splash"></div>
+  <div class="shade"></div>
+</div>
+
+<div class="wrap">
+  <header>
+    <img class="logo" src="logo.png" alt="LPmaxxing">
+    <svg class="eye" id="eye" viewBox="0 0 120 64" aria-hidden="true">
+      <defs><clipPath id="eye-clip"><path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z"/></clipPath></defs>
+      <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="#f3e6d3"/>
+      <g clip-path="url(#eye-clip)">
+        <g id="eye-look">
+          <circle cx="60" cy="32" r="21" fill="#8e0b10" stroke="#e3121b" stroke-width="3"/>
+          <circle cx="60" cy="32" r="11.5" fill="#0b0505"/>
+          <path d="M60.00 24.50 L61.76 29.57 L67.13 29.68 L62.85 32.93 L64.41 38.07 L60.00 35.00 L55.59 38.07 L57.15 32.93 L52.87 29.68 L58.24 29.57Z" fill="#e3121b"/>
+          <circle cx="67" cy="24" r="3" fill="#fff" opacity=".7"/>
+        </g>
+        <rect class="lid" x="0" y="0" width="120" height="64" fill="#1c0606"/>
+      </g>
+      <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="none" stroke="#e3121b" stroke-width="3"/>
+    </svg>
+  </header>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
+
+  <main>
+    <section class="hero" aria-live="polite">
+      <div class="seal-wrap" aria-hidden="true">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <svg class="seal" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="46" fill="#1c0606" stroke="#e3121b" stroke-width="4"/>
+          <circle cx="50" cy="50" r="38" fill="none" stroke="#f3e6d3" stroke-width="1.5" stroke-dasharray="3 4"/>
+          <path class="seal-star" d="M50 17 L58.4 40.5 L83.3 41.1 L63.5 56.3 L70.6 80.2 L50 66 L29.4 80.2 L36.5 56.3 L16.7 41.1 L41.6 40.5Z" fill="#e3121b" stroke="#f3e6d3" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1 class="state" id="state-title">Attente d'une game<span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></h1>
+      <p class="state-sub" id="state-sub">Le Ministère de l'Elo <strong>ouvrira la draft</strong> dès que le champ select s'ouvrira.</p>
+      <a class="btn enter" id="enter-draft" href="index.html">Entrer en draft</a>
+    </section>
+
+    <div class="panels">
+      <section class="panel" aria-labelledby="rank-label">
+        <p class="label" id="rank-label">Ton grade</p>
+        <div class="rank-head">
+          <button class="rank-slot" id="rank-slot" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Choisir ton grade">?</button>
+          <div>
+            <p class="rank-name" id="rank-name">Non déclaré</p>
+            <p class="hint" id="rank-hint">Clique sur l'emplacement pour déclarer ton grade. Les statistiques utilisées sont celles de ce niveau.</p>
+          </div>
+        </div>
+        <div class="rank-grid" id="rank-grid" hidden></div>
+      </section>
+
+      <section class="panel" aria-labelledby="system-label">
+        <p class="label" id="system-label">État du système</p>
+        <ul class="rows">
+          <li class="row"><span class="row-name">Client LoL</span><span class="row-value"><span class="lamp bad" id="lamp-client"></span><span id="value-client">Introuvable</span></span></li>
+          <li class="row"><span class="row-name">Phase</span><span class="row-value"><span class="lamp wait" id="lamp-phase"></span><span id="value-phase">Aucune</span></span></li>
+          <li class="row"><span class="row-name">Modèle</span><span class="row-value"><span class="lamp wait" id="lamp-model"></span><span id="value-model">Démonstration</span></span></li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="devbar" id="devbar">
+      <span>Simulation (mode dev) :</span>
+      <button class="btn" type="button" data-sim="none">Aucune</button>
+      <button class="btn" type="button" data-sim="Lobby">Salon</button>
+      <button class="btn" type="button" data-sim="Matchmaking">Recherche</button>
+      <button class="btn" type="button" data-sim="ReadyCheck">Partie trouvée</button>
+      <button class="btn" type="button" data-sim="ChampSelect">Champ select</button>
+      <button class="btn" type="button" data-sim="InProgress">En jeu</button>
+      <button class="btn" type="button" data-sim="offline">Client éteint</button>
+    </div>
+  </main>
+
+  <footer>
+    <p>LPmaxxing n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de personne impliquée officiellement dans la production ou la gestion des propriétés de Riot Games.</p>
+    <p lang="en">LPmaxxing isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc.</p>
+  </footer>
+</div>
+
+<script>
+'use strict';
+
+/* ---------- Grades (mêmes niveaux et même clé de stockage que la page de draft) ---------- */
+const LEVEL_STORAGE_KEY = 'lpmaxxing-niveau-v1';
+const ALL_LEVELS = 'Tous niveaux';
+const RANKS = [
+  { name: 'Fer',      colour: '#8a7f78' },
+  { name: 'Bronze',   colour: '#b8703c' },
+  { name: 'Argent',   colour: '#c3c8ce' },
+  { name: 'Or',       colour: '#e0b43a' },
+  { name: 'Platine',  colour: '#46b3a8' },
+  { name: 'Émeraude', colour: '#2fb26e' },
+  { name: 'Diamant',  colour: '#6ea6f0' },
+  { name: 'Master+',  colour: '#c04ee0' },
+];
+
+// Médaille du Parti dessinée ici (les emblèmes officiels de Riot ne sont pas utilisés).
+// Plus le grade est haut, plus l'étoile de la médaille a de pointes de rayonnement.
+function rankEmblemMarkup(rankIndex) {
+  const { colour } = RANKS[rankIndex];
+  const burstPointCount = 8 + rankIndex;
+  const burstPoints = [];
+  for (let pointIndex = 0; pointIndex < burstPointCount * 2; pointIndex++) {
+    const radius = pointIndex % 2 === 0 ? 47 : 40;
+    const angle = (pointIndex / (burstPointCount * 2)) * 2 * Math.PI - Math.PI / 2;
+    burstPoints.push((50 + radius * Math.cos(angle)).toFixed(1) + ',' + (50 + radius * Math.sin(angle)).toFixed(1));
+  }
+  const starPoints = [];
+  for (let pointIndex = 0; pointIndex < 10; pointIndex++) {
+    const radius = pointIndex % 2 === 0 ? 20 : 8.5;
+    const angle = (pointIndex / 10) * 2 * Math.PI - Math.PI / 2;
+    starPoints.push((50 + radius * Math.cos(angle)).toFixed(1) + ',' + (50 + radius * Math.sin(angle)).toFixed(1));
+  }
+  return '<svg viewBox="0 0 100 100" aria-hidden="true">'
+    + '<polygon points="' + burstPoints.join(' ') + '" fill="#1c0606" stroke="' + colour + '" stroke-width="3" stroke-linejoin="round"/>'
+    + '<circle cx="50" cy="50" r="31" fill="none" stroke="' + colour + '" stroke-width="2"/>'
+    + '<polygon points="' + starPoints.join(' ') + '" fill="' + colour + '" stroke="#f3e6d3" stroke-width="1.2" stroke-linejoin="round"/>'
+    + '</svg>';
+}
+
+const rankSlot = document.getElementById('rank-slot');
+const rankName = document.getElementById('rank-name');
+const rankHint = document.getElementById('rank-hint');
+const rankGrid = document.getElementById('rank-grid');
+
+function readStoredLevel() {
+  try { return localStorage.getItem(LEVEL_STORAGE_KEY) || ALL_LEVELS; } catch (error) { return ALL_LEVELS; }
+}
+function storeLevel(levelName) {
+  try { localStorage.setItem(LEVEL_STORAGE_KEY, levelName); } catch (error) { /* stockage indisponible : on garde le choix en mémoire */ }
+}
+
+let selectedLevel = readStoredLevel();
+
+function renderRank() {
+  const rankIndex = RANKS.findIndex(rank => rank.name === selectedLevel);
+  if (rankIndex >= 0) {
+    rankSlot.classList.add('filled');
+    rankSlot.style.setProperty('--rank-colour', RANKS[rankIndex].colour);
+    rankSlot.innerHTML = rankEmblemMarkup(rankIndex);
+    rankName.textContent = RANKS[rankIndex].name;
+    rankHint.textContent = 'Clique sur la médaille pour changer de grade.';
+  } else {
+    rankSlot.classList.remove('filled');
+    rankSlot.style.removeProperty('--rank-colour');
+    rankSlot.textContent = '?';
+    rankName.textContent = selectedLevel === ALL_LEVELS ? 'Tous niveaux' : 'Non déclaré';
+    rankHint.textContent = 'Clique sur l\'emplacement pour déclarer ton grade. Les statistiques utilisées sont celles de ce niveau.';
+  }
+  rankGrid.querySelectorAll('.rank-option').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.level === selectedLevel));
+  });
+}
+
+function buildRankGrid() {
+  const optionMarkups = RANKS.map((rank, rankIndex) =>
+    '<button class="rank-option" type="button" data-level="' + rank.name + '" style="--rank-colour:' + rank.colour + '" aria-pressed="false">'
+    + rankEmblemMarkup(rankIndex) + '<span>' + rank.name + '</span></button>');
+  optionMarkups.push('<button class="rank-option all" type="button" data-level="' + ALL_LEVELS + '" aria-pressed="false">' + ALL_LEVELS + '</button>');
+  rankGrid.innerHTML = optionMarkups.join('');
+}
+
+function setRankGridOpen(isOpen) {
+  rankGrid.hidden = !isOpen;
+  rankSlot.setAttribute('aria-expanded', String(isOpen));
+}
+
+rankSlot.addEventListener('click', () => setRankGridOpen(rankGrid.hidden));
+rankGrid.addEventListener('click', event => {
+  const button = event.target.closest('.rank-option');
+  if (!button) return;
+  selectedLevel = button.dataset.level;
+  storeLevel(selectedLevel);
+  renderRank();
+  setRankGridOpen(false);
+  rankSlot.focus();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !rankGrid.hidden) { setRankGridOpen(false); rankSlot.focus(); }
+});
+
+/* ---------- États affichés selon la phase de jeu du client ---------- */
+// Les clés sont les phases de jeu du client LoL ; 'offline' = client introuvable.
+const STATES = {
+  offline:     { title: 'Attente d\'une game',  sub: 'Lance <strong>League of Legends</strong>. Le Ministère de l\'Elo attend ton client.', phaseLabel: 'Aucune', waiting: true },
+  None:        { title: 'Attente d\'une game',  sub: 'Le Ministère de l\'Elo <strong>ouvrira la draft</strong> dès que le champ select s\'ouvrira.', phaseLabel: 'Aucune', waiting: true },
+  Lobby:       { title: 'Attente d\'une game',  sub: 'Salon ouvert. Lance une <strong>classée solo/duo</strong>, camarade.', phaseLabel: 'Salon', waiting: true },
+  Matchmaking: { title: 'Recherche en cours',   sub: 'Le Parti cherche tes adversaires. <strong>Patience.</strong>', phaseLabel: 'Recherche', waiting: true },
+  ReadyCheck:  { title: 'Partie trouvée',       sub: 'Accepte la partie. <strong>Le Parti compte sur toi.</strong>', phaseLabel: 'Partie trouvée', waiting: true },
+  ChampSelect: { title: 'Draft ouverte',        sub: 'Les bans et les picks arrivent. <strong>À ton poste, camarade.</strong>', phaseLabel: 'Champ select', waiting: false },
+  GameStart:   { title: 'Game en cours',        sub: 'Le Ministère de l\'Elo <strong>se tait</strong> pendant la partie.', phaseLabel: 'En jeu', waiting: true },
+  InProgress:  { title: 'Game en cours',        sub: 'Le Ministère de l\'Elo <strong>se tait</strong> pendant la partie.', phaseLabel: 'En jeu', waiting: true },
+  EndOfGame:   { title: 'Rapport de fin de game', sub: 'Le Parti <strong>archive</strong> le résultat.', phaseLabel: 'Fin de game', waiting: true },
+};
+const DRAFT_PAGE_URL = 'index.html';
+const isDevMode = new URLSearchParams(location.search).has('dev');
+if (isDevMode) document.body.classList.add('dev');
+
+const stateTitle = document.getElementById('state-title');
+const stateSub = document.getElementById('state-sub');
+const lampClient = document.getElementById('lamp-client');
+const valueClient = document.getElementById('value-client');
+const lampPhase = document.getElementById('lamp-phase');
+const valuePhase = document.getElementById('value-phase');
+let hasRedirected = false;
+
+function dotsMarkup() {
+  return '<span class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>';
+}
+
+// Point d'entrée unique : l'aide locale (ou le mode dev) appelle setStatus({ clientConnected, phase }).
+function setStatus(status) {
+  const clientConnected = Boolean(status.clientConnected);
+  const phaseKey = clientConnected ? (STATES[status.phase] ? status.phase : 'None') : 'offline';
+  const state = STATES[phaseKey];
+  stateTitle.innerHTML = state.title + (state.waiting ? dotsMarkup() : '');
+  stateSub.innerHTML = state.sub;
+  document.body.classList.toggle('is-draft', phaseKey === 'ChampSelect');
+  lampClient.className = 'lamp ' + (clientConnected ? 'ok' : 'bad');
+  valueClient.textContent = clientConnected ? 'Connecté' : 'Introuvable';
+  lampPhase.className = 'lamp ' + (!clientConnected ? 'wait' : (phaseKey === 'ChampSelect' ? 'ok' : 'wait'));
+  valuePhase.textContent = state.phaseLabel;
+  // En vrai usage, la draft s'ouvre toute seule ; en mode dev on reste sur place pour tester les états.
+  if (phaseKey === 'ChampSelect' && !isDevMode && !hasRedirected) {
+    hasRedirected = true;
+    setTimeout(() => { location.href = DRAFT_PAGE_URL; }, 1200);
+  }
+}
+
+/* ---------- Liaison avec l'aide locale ---------- */
+// L'aide locale (exe) servira cette page sur 127.0.0.1 et enverra par WebSocket, à chaque changement :
+//   { "clientConnected": true, "phase": "ChampSelect" }
+// Hors de l'exe (GitHub Pages), aucune connexion n'est tentée et la page reste en attente.
+function connectToHelper(webSocketUrl) {
+  let socket;
+  try { socket = new WebSocket(webSocketUrl); } catch (error) { return; }
+  socket.addEventListener('message', event => {
+    try { setStatus(JSON.parse(event.data)); } catch (error) { /* message illisible : ignoré */ }
+  });
+  socket.addEventListener('close', () => {
+    setStatus({ clientConnected: false, phase: 'None' });
+    setTimeout(() => connectToHelper(webSocketUrl), 3000);
+  });
+}
+const isServedLocally = ['127.0.0.1', 'localhost'].includes(location.hostname);
+if (isServedLocally && !isDevMode) connectToHelper('ws://' + location.host + '/ws');
+
+document.getElementById('devbar').addEventListener('click', event => {
+  const button = event.target.closest('[data-sim]');
+  if (!button) return;
+  const simulated = button.dataset.sim;
+  setStatus(simulated === 'offline' ? { clientConnected: false } : { clientConnected: true, phase: simulated === 'none' ? 'None' : simulated });
+});
+
+/* ---------- Modèle : entraîné si data/modele.js existe ---------- */
+const lampModel = document.getElementById('lamp-model');
+const valueModel = document.getElementById('value-model');
+const modelScript = document.createElement('script');
+modelScript.src = 'data/modele.js';
+modelScript.onload = () => {
+  const model = window.MODELE_DRAFT;
+  if (model && model.version === 2) {
+    lampModel.className = 'lamp ok';
+    valueModel.textContent = 'Entraîné' + (model.patch ? ' · patch ' + model.patch : '');
+  }
+};
+modelScript.onerror = () => { /* pas de modèle : on reste sur les heuristiques de démonstration */ };
+document.head.appendChild(modelScript);
+
+/* ---------- Décor : rayons, bandeau, œil, fond ---------- */
+function drawRays() {
+  const RAY_COUNT = 24;
+  const rays = [];
+  for (let rayIndex = 0; rayIndex < RAY_COUNT; rayIndex += 2) {
+    const startAngle = (rayIndex / RAY_COUNT) * 2 * Math.PI;
+    const endAngle = ((rayIndex + 1) / RAY_COUNT) * 2 * Math.PI;
+    const point = angle => (500 + 1600 * Math.cos(angle)).toFixed(0) + ' ' + (180 + 1600 * Math.sin(angle)).toFixed(0);
+    rays.push('<path d="M500 180 L' + point(startAngle) + ' L' + point(endAngle) + 'Z"/>');
+  }
+  document.getElementById('rays').innerHTML = rays.join('');
+}
+
+const TICKER_SLOGANS = [
+  'LE MINISTÈRE DE L\'ELO VEILLE SUR TA DRAFT',
+  'UNE DRAFT PARFAITE EST UN DEVOIR',
+  'AUCUN LP NE SERA PERDU PAR NÉGLIGENCE',
+  'CHAQUE BAN EST UNE INFORMATION, CHAQUE PICK UNE DÉCISION',
+  'LA VICTOIRE EST UNE DÉCISION COLLECTIVE',
+];
+function renderTicker() {
+  const track = document.getElementById('ticker-track');
+  const oneRound = TICKER_SLOGANS.map(slogan => '<span>' + slogan + '</span>').join('');
+  track.innerHTML = oneRound + oneRound;
+}
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const eyeElement = document.getElementById('eye');
+const eyeLook = document.getElementById('eye-look');
+let lastPointerTime = 0;
+function moveEye(offsetX, offsetY) {
+  eyeLook.style.transform = 'translate(' + offsetX.toFixed(1) + 'px,' + offsetY.toFixed(1) + 'px)';
+}
+window.addEventListener('pointermove', event => {
+  lastPointerTime = Date.now();
+  const box = eyeElement.getBoundingClientRect();
+  const deltaX = event.clientX - (box.left + box.width / 2);
+  const deltaY = event.clientY - (box.top + box.height / 2);
+  const distance = Math.hypot(deltaX, deltaY) || 1;
+  const reach = Math.min(1, distance / 260);
+  moveEye(deltaX / distance * 15 * reach, deltaY / distance * 8 * reach);
+}, { passive: true });
+if (!reduceMotion) {
+  setInterval(() => {
+    if (Date.now() - lastPointerTime > 3000) moveEye((Math.random() * 2 - 1) * 15, (Math.random() * 2 - 1) * 7);
+  }, 1700);
+  (function scheduleBlink() {
+    setTimeout(() => {
+      eyeElement.classList.add('blink');
+      setTimeout(() => { eyeElement.classList.remove('blink'); scheduleBlink(); }, 150);
+    }, 2500 + Math.random() * 4500);
+  })();
+}
+
+drawRays();
+renderTicker();
+buildRankGrid();
+renderRank();
+setStatus({ clientConnected: false, phase: 'None' });
+// Fond local en premier calque ; s'il manque, la splash Data Dragon apparaît dessous.
+document.querySelector('.splash').style.backgroundImage = 'url("assets/fond.jpg"), url("https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Swain_0.jpg")';
+window.LPMAccueil = { setStatus };
+</script>
+</body>
+</html>
