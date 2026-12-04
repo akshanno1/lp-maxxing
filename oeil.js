@@ -1,268 +1,556 @@
 'use strict';
-/* Œil du Ministère de l'Elo.
-   Dessiné en SVG ; les veines, les fibres de l'iris et les poils du sourcil sont générés avec un hasard à graine
-   fixe : l'œil est identique à chaque chargement. Usage : <div data-oeil style="width:150px"></div> puis <script src="oeil.js" defer>.
-   Comportement : l'iris suit le curseur, la pupille se resserre quand on s'approche, la paupière s'ouvre grand
-   (alerte) puis retombe, clignements irréguliers ; sans mouvement de souris l'œil finit par fixer le visiteur. */
+/* Œil du Ministère de l'Elo, rendu en 3D réaliste (WebGL).
+   Rien n'est dessiné à la main : un globe oculaire est éclairé pixel par pixel (sclère humide injectée de sang,
+   iris fibreux sous une cornée bombée, reflet de fenêtre, ombre des paupières, cils, peau dans la pénombre).
+   Usage : <div data-oeil style="width:160px"></div> puis <script src="oeil.js" defer></script>.
+   Comportement : saccades vers le curseur, pupille qui se contracte et paupières qui s'écarquillent quand on
+   s'approche, clignements irréguliers ; sans souris, l'œil finit par fixer le visiteur. */
 (function () {
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const EYE_CENTER = { x: 100, y: 60 };            // centre de l'amande, dans le repère du groupe décalé de 24
-  const IRIS_RADIUS = 34;
-  const PUPIL_RADIUS = 12;
-  const MAX_LOOK_OFFSET = { x: 20, y: 7 };
-  const LID_CLOSED = 0;
-  const LID_REST = -74;                            // paupière lourde : couvre le haut de l'iris
-  const LID_WIDE_OPEN = -102;                      // alerte : œil grand ouvert
-  const PUPIL_RELAXED = 1;
-  const PUPIL_FOCUSED = 0.58;
-  const CURSOR_NEAR_DISTANCE_PX = 240;
-  const IDLE_BEFORE_WANDERING_MS = 3000;
+  const CANVAS_ASPECT = 1.6;          // largeur / hauteur
+  const RENDER_SCALE = 2;             // rendu en 2x pour lisser (sur-échantillonnage)
+  const MAX_DEVICE_SCALE = 3;
+  const CURSOR_NEAR_DISTANCE_PX = 260;
+  const IDLE_BEFORE_WANDERING_MS = 3500;
+  const SACCADE_THRESHOLD = 0.05;
+  const FALLBACK_IMAGE_URL = 'oeil.png';
 
-  // Générateur pseudo-aléatoire reproductible (mulberry32).
-  function makeRandom(seed) {
-    let state = seed >>> 0;
-    return function () {
-      state = (state + 0x6D2B79F5) >>> 0;
-      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-    };
+  // État de repos et état d'alerte (curseur proche).
+  const RELAXED = { pupil: 0.26, upper: 0.37, lower: 0.36, blood: 0.85 };
+  const ALERT = { pupil: 0.15, upper: 0.72, lower: 0.47, blood: 1.0 };
+  const STARING = { pupil: 0.20, upper: 0.55, lower: 0.43, blood: 0.95 };
+
+  const VERTEX_SHADER = 'attribute vec2 aPosition;void main(){gl_Position=vec4(aPosition,0.0,1.0);}';
+
+  const FRAGMENT_SHADER = `
+precision highp float;
+uniform vec2 uResolution;
+uniform vec2 uGaze;
+uniform float uPupil;
+uniform float uUpper;
+uniform float uLower;
+uniform float uBlink;
+uniform float uBlood;
+uniform float uTime;
+
+const float EYE_RADIUS = 1.32;
+const float IRIS_SIZE = 0.40;
+const float HALF_WIDTH = 1.28;
+const vec2 EYE_CENTER = vec2(0.0, -0.04);
+const float PI = 3.14159265;
+
+float pixelSize;
+
+vec3 hash33(vec3 p) {
+  p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+  return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+}
+float hash12(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float noise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  float n000 = dot(hash33(i), f);
+  float n100 = dot(hash33(i + vec3(1.0, 0.0, 0.0)), f - vec3(1.0, 0.0, 0.0));
+  float n010 = dot(hash33(i + vec3(0.0, 1.0, 0.0)), f - vec3(0.0, 1.0, 0.0));
+  float n110 = dot(hash33(i + vec3(1.0, 1.0, 0.0)), f - vec3(1.0, 1.0, 0.0));
+  float n001 = dot(hash33(i + vec3(0.0, 0.0, 1.0)), f - vec3(0.0, 0.0, 1.0));
+  float n101 = dot(hash33(i + vec3(1.0, 0.0, 1.0)), f - vec3(1.0, 0.0, 1.0));
+  float n011 = dot(hash33(i + vec3(0.0, 1.0, 1.0)), f - vec3(0.0, 1.0, 1.0));
+  float n111 = dot(hash33(i + vec3(1.0, 1.0, 1.0)), f - vec3(1.0, 1.0, 1.0));
+  return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+             mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+float fbm3(vec3 p) {
+  float total = 0.0;
+  float amplitude = 0.5;
+  for (int octave = 0; octave < 4; octave++) {
+    total += amplitude * noise3(p);
+    p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+    amplitude *= 0.5;
   }
+  return total;
+}
+float fadeOut(float edgeStart, float edgeEnd, float value) {
+  return 1.0 - smoothstep(edgeStart, edgeEnd, value);
+}
 
-  // Point d'un bord de l'amande (courbe de Bézier cubique), côté haut ou bas.
-  function edgePoint(isTopEdge, t) {
-    const controlY = isTopEdge ? 4 : 116;
-    const p0 = { x: 4, y: 60 }, p1 = { x: 38, y: controlY }, p2 = { x: 162, y: controlY }, p3 = { x: 196, y: 60 };
-    const u = 1 - t;
-    return {
-      x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-      y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-    };
+/* ---------- Forme de l'ouverture (paupières) ---------- */
+float upperLidY(float x, float openness) {
+  float s = clamp(x / HALF_WIDTH, -1.0, 1.0);
+  float arch = pow(max(1.0 - s * s, 0.0), mix(0.55, 0.85, s * 0.5 + 0.5)) * (1.0 - 0.18 * s);
+  return EYE_CENTER.y + openness * arch + 0.06 * s;
+}
+float lowerLidY(float x, float openness) {
+  float s = clamp(x / HALF_WIDTH, -1.0, 1.0);
+  float arch = pow(max(1.0 - s * s, 0.0), mix(0.9, 1.25, s * 0.5 + 0.5)) * (1.0 + 0.15 * s);
+  return EYE_CENTER.y - openness * arch + 0.06 * s;
+}
+
+/* ---------- Cils ---------- */
+float upperLashes(vec2 uv, float openness) {
+  const float LASH_COUNT = 130.0;
+  float spacing = 2.0 * HALF_WIDTH / LASH_COUNT;
+  float baseIndex = floor((uv.x + HALF_WIDTH) / spacing);
+  float transparency = 1.0;
+  for (int offset = -9; offset <= 9; offset++) {
+    float lashIndex = baseIndex + float(offset);
+    if (lashIndex < 1.0 || lashIndex >= LASH_COUNT - 1.0) continue;
+    float jitter = hash12(vec2(lashIndex, 7.3));
+    float lengthJitter = hash12(vec2(lashIndex, 19.1));
+    float clump = noise3(vec3(lashIndex * 0.35, 2.0, 0.0));
+    float baseX = -HALF_WIDTH + (lashIndex + 0.5 + (jitter - 0.5) * 1.2) * spacing;
+    float s = baseX / HALF_WIDTH;
+    float baseY = upperLidY(baseX, openness) - 0.004;
+    float lashLength = (0.08 + 0.12 * lengthJitter) * (1.0 - 0.6 * s * s) * (1.0 + 0.25 * s) * (0.85 + 0.3 * clump);
+    float height = uv.y - baseY;
+    float along = height / lashLength;
+    if (along < 0.0 || along > 1.0) continue;
+    float lean = sign(s) * pow(abs(s), 1.3) * 1.05 + clump * 0.45 + (jitter - 0.5) * 0.35;
+    float lashX = baseX + lean * height * (1.0 + 0.9 * along);
+    float halfWidth = mix(0.0055, 0.0008, pow(along, 0.8));
+    float coverage = fadeOut(halfWidth - pixelSize * 0.5, halfWidth + pixelSize, abs(uv.x - lashX)) * (1.0 - 0.45 * along);
+    transparency *= 1.0 - coverage;
   }
+  return 1.0 - transparency;
+}
+float lowerLashes(vec2 uv, float openness) {
+  const float LASH_COUNT = 60.0;
+  float spacing = 2.0 * HALF_WIDTH / LASH_COUNT;
+  float baseIndex = floor((uv.x + HALF_WIDTH) / spacing);
+  float transparency = 1.0;
+  for (int offset = -3; offset <= 3; offset++) {
+    float lashIndex = baseIndex + float(offset);
+    if (lashIndex < 4.0 || lashIndex >= LASH_COUNT - 2.0) continue;
+    float jitter = hash12(vec2(lashIndex, 3.7));
+    if (hash12(vec2(lashIndex, 8.8)) < 0.35) continue;
+    float baseX = -HALF_WIDTH + (lashIndex + 0.5 + (jitter - 0.5) * 1.2) * spacing;
+    float s = baseX / HALF_WIDTH;
+    float baseY = lowerLidY(baseX, openness) - 0.022;
+    float lashLength = (0.025 + 0.035 * hash12(vec2(lashIndex, 5.1))) * (1.0 - 0.5 * s * s);
+    float depth = baseY - uv.y;
+    float along = depth / lashLength;
+    if (along < 0.0 || along > 1.0) continue;
+    float lashX = baseX + (s * 0.7 + (jitter - 0.5) * 0.5) * depth;
+    float halfWidth = mix(0.0028, 0.0006, along);
+    transparency *= 1.0 - fadeOut(halfWidth - pixelSize * 0.5, halfWidth + pixelSize, abs(uv.x - lashX)) * 0.55 * (1.0 - along);
+  }
+  return 1.0 - transparency;
+}
 
-  // Chemin lissé qui passe par une liste de points (courbes quadratiques entre milieux).
-  function smoothPath(points) {
-    let path = 'M' + points[0].x.toFixed(1) + ' ' + points[0].y.toFixed(1);
-    for (let index = 1; index < points.length - 1; index++) {
-      const middleX = (points[index].x + points[index + 1].x) / 2;
-      const middleY = (points[index].y + points[index + 1].y) / 2;
-      path += ' Q' + points[index].x.toFixed(1) + ' ' + points[index].y.toFixed(1) + ' ' + middleX.toFixed(1) + ' ' + middleY.toFixed(1);
+/* ---------- Relief de la peau (pour l'ombrage) ---------- */
+float skinHeight(vec2 uv, float restUpper) {
+  float s = clamp(uv.x / HALF_WIDTH, -1.2, 1.2);
+  float lateralFade = fadeOut(0.85, 1.35, abs(s));
+  float lidEdge = upperLidY(uv.x, restUpper);
+  float creaseY = EYE_CENTER.y + (restUpper + 0.24) * pow(max(1.0 - s * s * 0.7, 0.0), 0.6) + 0.05 * s;
+  float lidSpan = max(creaseY - lidEdge, 0.05);
+  float onUpperLid = clamp((uv.y - lidEdge) / lidSpan, 0.0, 1.0);
+  float upperLid = 0.08 * sin(onUpperLid * PI) * step(lidEdge, uv.y);
+  float crease = -0.05 * exp(-pow((uv.y - creaseY) / 0.07, 2.0));
+  float brow = 0.30 * smoothstep(creaseY, creaseY + 0.55, uv.y);
+  float lowerEdge = lowerLidY(uv.x, 0.40);
+  float belowLower = lowerEdge - uv.y;
+  float lowerLid = 0.02 * sin(clamp(belowLower / 0.12, 0.0, 1.0) * PI) * step(0.0, belowLower);
+  float hollow = -0.06 * exp(-pow((belowLower - 0.24) / 0.10, 2.0)) * step(0.0, belowLower);
+  float cheek = 0.22 * smoothstep(0.30, 0.85, belowLower);
+  float pores = 0.006 * fbm3(vec3(uv * 38.0, 2.0)) + 0.0025 * noise3(vec3(uv * 140.0, 7.0));
+  vec2 outerCorner = vec2(HALF_WIDTH + 0.05, EYE_CENTER.y + 0.06);
+  vec2 toCorner = uv - outerCorner;
+  float crowsFeet = 0.006 * sin(atan(toCorner.y, toCorner.x) * 34.0 + noise3(vec3(uv * 6.0, 1.0)) * 3.0)
+                  * smoothstep(0.05, 0.15, length(toCorner)) * fadeOut(0.25, 0.5, length(toCorner)) * step(0.0, toCorner.x + 0.05);
+  return (upperLid + crease + lowerLid + hollow) * lateralFade + brow + cheek + pores + crowsFeet;
+}
+
+void main() {
+  vec2 uv = (2.0 * gl_FragCoord.xy - uResolution) / uResolution.y;
+  pixelSize = 2.0 / uResolution.y;
+  float aspect = uResolution.x / uResolution.y;
+
+  vec3 viewDir = vec3(0.0, 0.0, 1.0);
+  vec3 keyDir = normalize(vec3(-0.35, 0.50, 0.80));
+  vec3 keyColor = vec3(1.0, 0.95, 0.90) * 1.35;
+  vec3 rimDir = normalize(vec3(0.60, -0.55, 0.58));
+  vec3 rimColor = vec3(1.0, 0.09, 0.06) * 0.65;
+  vec3 ambient = vec3(0.07, 0.022, 0.02);
+  // bande de lumière horizontale sur les yeux, le reste du visage dans l'ombre (éclairage de film)
+  float lightBand = exp(-pow((uv.y - EYE_CENTER.y - 0.02) / 0.50, 2.0));
+
+  float upperOpen = mix(uUpper, -uLower * 0.9, uBlink);
+  float upperY = upperLidY(uv.x, upperOpen);
+  float lowerY = lowerLidY(uv.x, uLower);
+  float s = uv.x / HALF_WIDTH;
+  float distUpper = upperY - uv.y;
+  float distLower = uv.y - lowerY;
+  float opening = min(distUpper, distLower);
+  float eyeMask = smoothstep(-pixelSize, pixelSize, opening) * fadeOut(0.985, 1.0, abs(s));
+
+  /* ---------- Globe oculaire ---------- */
+  vec2 fromCenter = uv - EYE_CENTER;
+  float depth = sqrt(max(EYE_RADIUS * EYE_RADIUS - dot(fromCenter, fromCenter), 0.0));
+  vec3 normal = vec3(fromCenter, depth) / EYE_RADIUS;
+  float yaw = uGaze.x * 0.45;
+  float pitch = uGaze.y * 0.30;
+  vec3 axis = normalize(vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)));
+  vec3 rightAxis = normalize(cross(vec3(0.0, 1.0, 0.0), axis));
+  vec3 upAxis = cross(axis, rightAxis);
+  vec3 local = vec3(dot(normal, rightAxis), dot(normal, upAxis), dot(normal, axis));
+  float lateral = length(local.xy);
+  float frontMask = smoothstep(0.0, 0.2, local.z);
+
+  // iris : disque plat sous la cornée, d'où un léger décalage selon l'angle de vue
+  vec3 viewLocal = vec3(dot(viewDir, rightAxis), dot(viewDir, upAxis), dot(viewDir, axis));
+  vec2 irisPoint = local.xy - viewLocal.xy * (0.05 / max(viewLocal.z, 0.35));
+  float irisAngle = atan(irisPoint.y, irisPoint.x);
+  vec2 irisDirection = vec2(cos(irisAngle), sin(irisAngle));
+  float irisRadial = length(irisPoint) / IRIS_SIZE;
+  float pupilEdge = uPupil * (1.0 + 0.025 * noise3(vec3(irisDirection * 3.0, 1.0)));
+  float fromPupil = clamp((irisRadial - pupilEdge) / (1.0 - pupilEdge), 0.0, 1.0);
+
+  vec3 fiberWarp = 0.35 * vec3(noise3(vec3(irisDirection * 3.0, fromPupil * 4.0)), noise3(vec3(irisDirection * 3.0 + 7.0, fromPupil * 4.0)), 0.0);
+  float fibers = fbm3(vec3(irisDirection * 9.0, fromPupil * 2.2) + fiberWarp);
+  float fineFibers = noise3(vec3(irisDirection * 34.0, fromPupil * 3.0));
+  vec3 irisCold = vec3(0.34, 0.42, 0.46);
+  vec3 irisColdDark = vec3(0.09, 0.13, 0.16);
+  vec3 irisAmber = vec3(0.30, 0.19, 0.08);
+  vec3 irisColor = mix(irisCold, irisColdDark, smoothstep(-0.25, 0.3, fibers));
+  irisColor *= 0.8 + 0.5 * fineFibers;
+  float collarette = 0.20 + 0.09 * noise3(vec3(irisDirection * 6.0, 3.0));
+  irisColor = mix(mix(irisColor, irisAmber * (0.7 + 0.8 * fibers), 0.85), irisColor, smoothstep(collarette - 0.05, collarette + 0.06, fromPupil));
+  irisColor += vec3(0.07, 0.06, 0.04) * exp(-pow((fromPupil - collarette) / 0.03, 2.0)) * (0.5 + fibers);
+  float crypts = smoothstep(0.30, 0.55, noise3(vec3(irisDirection * 4.5, fromPupil * 5.0)));
+  irisColor *= 1.0 - 0.5 * crypts * smoothstep(0.3, 0.45, fromPupil) * fadeOut(0.65, 0.9, fromPupil);
+  irisColor *= 1.0 - 0.12 * (0.5 + 0.5 * sin(fromPupil * 70.0)) * smoothstep(0.65, 0.8, fromPupil);
+  irisColor *= mix(1.0, 0.18, smoothstep(0.72, 1.0, fromPupil));
+  irisColor = mix(irisColor, vec3(0.05, 0.025, 0.015), fadeOut(0.0, 0.07, fromPupil));
+  float pupil = fadeOut(pupilEdge - 0.015, pupilEdge + 0.015, irisRadial);
+  irisColor = mix(irisColor, vec3(0.004, 0.003, 0.003), pupil);
+
+  // sclère : blanc jauni, rougie vers les coins, veines tortueuses qui rayonnent vers l'iris
+  float theta = acos(clamp(local.z, -1.0, 1.0));
+  vec2 lateralDirection = lateral > 0.0001 ? local.xy / lateral : vec2(1.0, 0.0);
+  vec3 veinCoordinate = vec3(lateralDirection * 3.2, theta * 1.7);
+  veinCoordinate += 0.35 * vec3(noise3(local * 4.0), noise3(local * 4.0 + 11.0), 0.0);
+  float veinRidge = 1.0 - abs(noise3(veinCoordinate));
+  float veinThreshold = mix(0.978, 0.935, smoothstep(0.45, 1.0, lateral));
+  float bigVeins = smoothstep(veinThreshold, veinThreshold + 0.014, veinRidge);
+  float smallRidge = 1.0 - abs(noise3(local * 11.0 + vec3(3.1)));
+  float mediumRidge = 1.0 - abs(noise3(vec3(lateralDirection * 7.0, theta * 3.5) + 0.5 * vec3(noise3(local * 9.0), noise3(local * 9.0 + 4.0), 0.0)));
+  float mediumVeins = smoothstep(0.965, 0.988, mediumRidge);
+  float smallVeins = smoothstep(0.968, 0.99, smallRidge);
+  float cornerAmount = smoothstep(0.3, 1.0, abs(s));
+  float veinMask = smoothstep(0.42, 0.72, lateral) * uBlood * (0.6 + 0.4 * cornerAmount);
+  float redness = clamp(0.2 + 0.6 * cornerAmount + 0.3 * smoothstep(0.6, 1.0, lateral), 0.0, 1.0) * uBlood;
+  vec3 sclera = mix(vec3(0.70, 0.63, 0.56), vec3(0.68, 0.31, 0.28), redness * 0.65);
+  sclera *= 0.93 + 0.07 * noise3(local * 6.0);
+  vec3 veinColor = vec3(0.42, 0.02, 0.02);
+  sclera = mix(sclera, sclera * vec3(0.95, 0.62, 0.58), smoothstep(0.82, 1.0, veinRidge) * veinMask * 0.7);
+  sclera = mix(sclera, veinColor, bigVeins * veinMask);
+  sclera = mix(sclera, veinColor * 1.15, mediumVeins * veinMask * 0.8);
+  sclera = mix(sclera, veinColor * 1.3, smallVeins * veinMask * 0.55);
+  sclera *= 1.0 - 0.3 * fadeOut(IRIS_SIZE, IRIS_SIZE * 1.3, lateral) * frontMask;
+
+  float caustic = smoothstep(-0.6, 0.9, dot(irisPoint / IRIS_SIZE, -normalize(keyDir.xy)));
+  irisColor *= mix(0.55, 1.45, caustic * (1.0 - pupil));
+  float limbus = fadeOut(IRIS_SIZE * 0.975, IRIS_SIZE * 1.03, lateral) * frontMask;
+  vec3 eyeBase = mix(sclera, irisColor, limbus);
+
+  float keyLight = max(0.0, (dot(normal, keyDir) + 0.3) / 1.3);
+  float rimLight = max(0.0, dot(normal, rimDir));
+  vec3 eyeColor = eyeBase * (ambient * 2.0 + keyColor * keyLight * mix(0.35, 1.0, lightBand) + rimColor * rimLight);
+
+  // ombres : paupière supérieure (lumière venant d'en haut), paupière inférieure, cils, coins
+  float upperShadow = mix(0.06, 1.0, smoothstep(0.0, 0.34, distUpper));
+  float lowerShadow = mix(0.45, 1.0, smoothstep(0.0, 0.09, distLower));
+  float lashShadow = 1.0 - 0.4 * fadeOut(0.0, 0.08, distUpper) * (0.6 + 0.4 * noise3(vec3(uv.x * 55.0, 0.0, 1.0)));
+  float cornerShadow = mix(0.30, 1.0, fadeOut(0.55, 1.0, abs(s)));
+  eyeColor *= upperShadow * lowerShadow * lashShadow * cornerShadow;
+
+  // reflets : film de larmes sur tout le globe, cornée bombée devant l'iris
+  float corneaWeight = fadeOut(IRIS_SIZE, IRIS_SIZE * 1.15, lateral) * frontMask;
+  vec3 corneaNormal = normalize(normal - axis * 0.46);
+  vec3 wetNormal = normalize(mix(normal, corneaNormal, corneaWeight));
+  wetNormal = normalize(wetNormal + 0.012 * vec3(noise3(normal * 22.0), noise3(normal * 22.0 + 5.0), 0.0));
+  vec3 reflected = reflect(-viewDir, wetNormal);
+  float fresnel = 0.025 + 0.975 * pow(1.0 - max(dot(wetNormal, viewDir), 0.0), 5.0);
+  vec3 windowRight = normalize(cross(vec3(0.0, 1.0, 0.0), keyDir));
+  vec3 windowUp = cross(keyDir, windowRight);
+  float facing = dot(reflected, keyDir);
+  vec2 windowCoordinate = vec2(dot(reflected, windowRight), dot(reflected, windowUp)) / max(facing, 0.01);
+  float window = fadeOut(0.15, 0.19, abs(windowCoordinate.x)) * fadeOut(0.10, 0.14, abs(windowCoordinate.y)) * step(0.0, facing);
+  window *= mix(0.25, 1.0, smoothstep(0.006, 0.016, abs(windowCoordinate.x))) * mix(0.25, 1.0, smoothstep(0.006, 0.016, abs(windowCoordinate.y)));
+  float glow = pow(max(facing, 0.0), 24.0);
+  float redGlint = pow(max(dot(reflected, rimDir), 0.0), 160.0);
+  float specularOcclusion = smoothstep(0.02, 0.14, distUpper) * mix(0.4, 1.0, cornerShadow);
+  eyeColor += fresnel * specularOcclusion * (vec3(1.0, 0.97, 0.94) * (window * 45.0 + glow * 6.0) + vec3(1.0, 0.12, 0.08) * redGlint * 6.0);
+  vec3 environment = mix(vec3(0.03, 0.0, 0.0), vec3(0.45, 0.07, 0.05), smoothstep(-0.2, 0.6, reflected.y)) * (0.6 + 0.4 * noise3(reflected * 6.0));
+  eyeColor += fresnel * specularOcclusion * environment * 5.0;
+
+  // ménisque de larmes le long de la paupière inférieure
+  float meniscus = fadeOut(0.0, 0.016, distLower) * (0.5 + 0.5 * noise3(vec3(uv.x * 30.0, 4.0, 0.0)));
+  eyeColor += vec3(0.55, 0.45, 0.42) * meniscus * 0.35 * lightBand;
+
+  // caroncule (coin interne, rose et humide)
+  vec2 caruncleCenter = vec2(-HALF_WIDTH + 0.12, EYE_CENTER.y - 0.06);
+  float caruncle = fadeOut(0.05, 0.12, length((uv - caruncleCenter) * vec2(1.0, 1.45)));
+  vec3 caruncleColor = vec3(0.62, 0.22, 0.20) * (ambient * 2.0 + keyColor * 0.55 + rimColor * 0.4) * (0.8 + 0.3 * noise3(vec3(uv * 40.0, 2.0)));
+  caruncleColor += vec3(0.9, 0.85, 0.8) * pow(max(0.0, noise3(vec3(uv * 25.0, 9.0))), 3.0) * 1.5;
+  eyeColor = mix(eyeColor, caruncleColor, caruncle * 0.9);
+
+  /* ---------- Peau autour de l'œil ---------- */
+  float sampleStep = pixelSize * 1.5;
+  float heightHere = skinHeight(uv, uUpper);
+  float heightRight = skinHeight(uv + vec2(sampleStep, 0.0), uUpper);
+  float heightUp = skinHeight(uv + vec2(0.0, sampleStep), uUpper);
+  vec3 skinNormal = normalize(vec3(-(heightRight - heightHere) / sampleStep, -(heightUp - heightHere) / sampleStep, 1.0));
+  // pendant un clignement, la paupière recouvre le globe : elle en épouse la courbure et reste dans l'ombre
+  float coveringLid = smoothstep(-0.04, 0.04, upperLidY(uv.x, uUpper) - uv.y) * step(lowerY, uv.y) * step(abs(s), 1.0);
+  skinNormal = normalize(mix(skinNormal, normal, coveringLid * 0.8));
+  vec3 skinAlbedo = vec3(0.52, 0.34, 0.28) * (0.88 + 0.2 * fbm3(vec3(uv * 9.0, 5.0)));
+  float aboveUpper = uv.y - upperY;
+  float belowLower = lowerY - uv.y;
+  skinAlbedo = mix(skinAlbedo, vec3(0.20, 0.08, 0.07), fadeOut(0.0, 0.02, aboveUpper) * step(0.0, aboveUpper));
+  float waterline = fadeOut(0.010, 0.016, belowLower) * step(0.0, belowLower);
+  float darkCircle = exp(-pow((belowLower - 0.2) / 0.11, 2.0)) * step(0.0, belowLower) * fadeOut(0.7, 1.2, abs(s));
+  skinAlbedo *= mix(vec3(1.0), vec3(0.55, 0.42, 0.50), darkCircle);
+  float skinKey = max(0.0, (dot(skinNormal, keyDir) + 0.15) / 1.15);
+  float skinRim = max(0.0, dot(skinNormal, rimDir));
+  vec3 halfVector = normalize(keyDir + viewDir);
+  float skinGloss = pow(max(dot(skinNormal, halfVector), 0.0), 36.0) * 0.18;
+  vec3 skinColor = skinAlbedo * (ambient * 0.9 + keyColor * skinKey * lightBand * 0.16 + rimColor * skinRim * 0.25) + keyColor * skinGloss * lightBand * 0.1;
+  // reflet humide sur le bord de la paupière inférieure
+  float lowerMarginWet = exp(-pow((belowLower - 0.003) / 0.003, 2.0)) * fadeOut(0.85, 1.0, abs(s));
+  skinColor += vec3(0.8, 0.7, 0.68) * lowerMarginWet * 0.25 * lightBand;
+  vec3 waterlineColor = vec3(0.55, 0.22, 0.20) * (ambient * 2.0 + keyColor * 0.2 * lightBand + rimColor * 0.15);
+  skinColor = mix(skinColor, waterlineColor, waterline);
+
+  skinColor *= mix(1.0, 0.55 * mix(0.5, 1.0, smoothstep(0.0, 0.2, uv.y - upperY)), coveringLid);
+  vec3 color = mix(skinColor, eyeColor, eyeMask);
+
+  // cils par-dessus
+  float lashes = max(upperLashes(uv, upperOpen), lowerLashes(uv, uLower));
+  float lashLine = fadeOut(0.0, 0.012, abs(uv.y - upperY - 0.006)) * fadeOut(0.9, 1.0, abs(s));
+  color = mix(color, vec3(0.012, 0.006, 0.006), max(lashes, lashLine * 0.85));
+
+  // étalonnage : ombres rouges, hautes lumières froides, grain de film
+  color = max(color, 0.0);
+  color = color / (1.0 + color * 0.35);
+  color = pow(color, vec3(1.0 / 2.2));
+  float luminance = dot(color, vec3(0.299, 0.587, 0.114));
+  color = mix(vec3(luminance), color, 0.82);
+  color += (hash12(gl_FragCoord.xy + fract(uTime) * 91.0) - 0.5) * 0.035;
+
+  float vignette = length(vec2(uv.x / (aspect * 0.97), (uv.y - EYE_CENTER.y) / 1.02));
+  float alpha = fadeOut(0.58, 0.98, vignette);
+  color *= mix(0.35, 1.0, fadeOut(0.45, 0.95, vignette));
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+  function compileShader(gl, type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      console.warn('Œil : shader refusé', gl.getShaderInfoLog(shader));
+      return null;
     }
-    const last = points[points.length - 1];
-    return path + ' L' + last.x.toFixed(1) + ' ' + last.y.toFixed(1);
+    return shader;
   }
 
-  // Une veine : marche irrégulière du bord de l'œil vers l'iris.
-  function walkVein(random, start, stepCount) {
-    const points = [start];
-    let position = start;
-    for (let step = 0; step < stepCount; step++) {
-      const toCenterX = EYE_CENTER.x - position.x;
-      const toCenterY = EYE_CENTER.y - position.y;
-      const distance = Math.hypot(toCenterX, toCenterY);
-      if (distance <= IRIS_RADIUS + 2) break;
-      const heading = Math.atan2(toCenterY, toCenterX) + (random() - 0.5) * 1.2;
-      const length = Math.min(distance - IRIS_RADIUS, (distance / (stepCount - step)) * (0.75 + random() * 0.4));
-      position = { x: position.x + Math.cos(heading) * length, y: position.y + Math.sin(heading) * length };
-      points.push(position);
+  function createProgram(gl) {
+    const vertexShader = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    if (!vertexShader || !fragmentShader) return null;
+    const program = gl.createProgram();
+    gl.attachShader(program, vertexShader);
+    gl.attachShader(program, fragmentShader);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.warn('Œil : programme refusé', gl.getProgramInfoLog(program));
+      return null;
     }
-    return points;
+    return program;
   }
 
-  function veinsMarkup(random) {
-    const paths = [];
-    for (let veinIndex = 0; veinIndex < 30; veinIndex++) {
-      const isTopEdge = random() < 0.5;
-      const isLeftSide = random() < 0.5;
-      const edgeT = isLeftSide ? 0.04 + random() * 0.28 : 0.68 + random() * 0.28;
-      const start = edgePoint(isTopEdge, edgeT);
-      const mainVein = walkVein(random, start, 5 + Math.floor(random() * 3));
-      const width = 0.7 + random() * 0.9;
-      paths.push('<path d="' + smoothPath(mainVein.length > 2 ? mainVein : [mainVein[0], mainVein[0], mainVein[mainVein.length - 1]]) + '" stroke="#8f0f14" stroke-opacity=".16" stroke-width="' + (width * 3).toFixed(2) + '"/>');
-      paths.push('<path d="' + smoothPath(mainVein.length > 2 ? mainVein : [mainVein[0], mainVein[0], mainVein[mainVein.length - 1]]) + '" stroke="#b3141b" stroke-opacity="' + (0.5 + random() * 0.35).toFixed(2) + '" stroke-width="' + width.toFixed(2) + '"/>');
-      if (mainVein.length > 3 && random() < 0.6) {
-        const branch = walkVein(random, mainVein[2], 3);
-        if (branch.length > 2) paths.push('<path d="' + smoothPath(branch) + '" stroke="#b3141b" stroke-opacity=".55" stroke-width="' + (width * 0.55).toFixed(2) + '"/>');
-      }
-    }
-    return '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' + paths.join('') + '</g>';
-  }
-
-  function irisFibersMarkup(random) {
-    const lines = [];
-    for (let fiberIndex = 0; fiberIndex < 130; fiberIndex++) {
-      const angle = random() * Math.PI * 2;
-      const innerRadius = PUPIL_RADIUS + 1 + random() * 5;
-      const outerRadius = 22 + random() * (IRIS_RADIUS - 24);
-      const isLight = random() < 0.55;
-      lines.push('<line x1="' + (Math.cos(angle) * innerRadius).toFixed(1) + '" y1="' + (Math.sin(angle) * innerRadius).toFixed(1)
-        + '" x2="' + (Math.cos(angle) * outerRadius).toFixed(1) + '" y2="' + (Math.sin(angle) * outerRadius).toFixed(1)
-        + '" stroke="' + (isLight ? 'rgba(255,206,110,.42)' : 'rgba(45,0,0,.6)') + '" stroke-width="' + (0.45 + random() * 0.8).toFixed(2) + '"/>');
-    }
-    return '<g stroke-linecap="round">' + lines.join('') + '</g>';
-  }
-
-  function browHairsMarkup(random) {
-    const hairs = [];
-    for (let hairIndex = 0; hairIndex < 90; hairIndex++) {
-      const along = random();
-      const x = 6 + along * 190;
-      const ridgeTop = 18 - Math.sin(along * Math.PI) * 38 + (1 - along) * 14;
-      const y = ridgeTop + 4 + random() * 16;
-      const length = 7 + random() * 9;
-      const slant = -0.5 + along * 0.9 + (random() - 0.5) * 0.4;
-      hairs.push('<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + (x + Math.cos(slant) * length).toFixed(1) + '" y2="' + (y + Math.sin(slant) * length).toFixed(1)
-        + '" stroke="' + (random() < 0.5 ? '#000' : '#3d1511') + '" stroke-opacity="' + (0.4 + random() * 0.5).toFixed(2) + '" stroke-width="' + (0.6 + random() * 0.9).toFixed(2) + '"/>');
-    }
-    return '<g stroke-linecap="round">' + hairs.join('') + '</g>';
-  }
-
-  const ALMOND_PATH = 'M4 60 C38 4 162 4 196 60 C162 116 38 116 4 60Z';
-
-  function eyeMarkup() {
-    const random = makeRandom(1984);
-    return '<svg viewBox="0 0 200 150" xmlns="' + SVG_NS + '" aria-hidden="true" focusable="false">'
-      + '<defs>'
-      + '<clipPath id="oeil-clip"><path d="' + ALMOND_PATH + '"/></clipPath>'
-      + '<radialGradient id="oeil-sclera" gradientUnits="userSpaceOnUse" cx="100" cy="60" r="104"><stop offset="0" stop-color="#f2e6cf"/><stop offset=".55" stop-color="#e5cdb0"/><stop offset=".82" stop-color="#c58f6c"/><stop offset="1" stop-color="#7d2f24"/></radialGradient>'
-      + '<radialGradient id="oeil-iris" cx=".5" cy=".5" r=".5"><stop offset=".3" stop-color="#ffc233"/><stop offset=".46" stop-color="#f0641a"/><stop offset=".74" stop-color="#b3121a"/><stop offset="1" stop-color="#3f0407"/></radialGradient>'
-      + '<radialGradient id="oeil-skin" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#2e0c09"/><stop offset="1" stop-color="#2e0c09" stop-opacity="0"/></radialGradient>'
-      + '<linearGradient id="oeil-top-shadow" gradientUnits="userSpaceOnUse" x1="0" y1="14" x2="0" y2="58"><stop offset="0" stop-color="#0a0000" stop-opacity=".95"/><stop offset=".5" stop-color="#1a0202" stop-opacity=".5"/><stop offset="1" stop-color="#1a0202" stop-opacity="0"/></linearGradient>'
-      + '<linearGradient id="oeil-bottom-shadow" gradientUnits="userSpaceOnUse" x1="0" y1="72" x2="0" y2="104"><stop offset="0" stop-color="#2a0000" stop-opacity="0"/><stop offset="1" stop-color="#2a0000" stop-opacity=".65"/></linearGradient>'
-      + '<radialGradient id="oeil-corner-left" gradientUnits="userSpaceOnUse" cx="8" cy="60" r="46"><stop offset="0" stop-color="#a01218" stop-opacity=".75"/><stop offset="1" stop-color="#a01218" stop-opacity="0"/></radialGradient>'
-      + '<radialGradient id="oeil-corner-right" gradientUnits="userSpaceOnUse" cx="192" cy="60" r="46"><stop offset="0" stop-color="#a01218" stop-opacity=".75"/><stop offset="1" stop-color="#a01218" stop-opacity="0"/></radialGradient>'
-      + '<linearGradient id="oeil-brow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050000"/><stop offset="1" stop-color="#2b0b08"/></linearGradient>'
-      + '<linearGradient id="oeil-lid-skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120303"/><stop offset=".7" stop-color="#2e0d0a"/><stop offset="1" stop-color="#4a1612"/></linearGradient>'
-      + '<filter id="oeil-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>'
-      + '<filter id="oeil-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
-      + '</defs>'
-      + '<g transform="translate(0 24)">'
-      // peau autour de l'œil, poches et plis
-      + '<ellipse cx="100" cy="62" rx="106" ry="66" fill="url(#oeil-skin)"/>'
-      + '<path d="M26 98 C60 124 140 124 176 98" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.2" stroke-linecap="round"/>'
-      + '<path d="M40 108 C72 130 130 130 164 108" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="1.6" stroke-linecap="round"/>'
-      // intérieur de l'œil
-      + '<g clip-path="url(#oeil-clip)">'
-      + '<rect x="0" y="0" width="200" height="120" fill="url(#oeil-sclera)"/>'
-      + veinsMarkup(random)
-      + '<g class="oeil-look"><g transform="translate(100 60)">'
-      + '<circle r="' + IRIS_RADIUS + '" fill="url(#oeil-iris)"/>'
-      + irisFibersMarkup(random)
-      + '<circle r="27" fill="none" stroke="#2a0204" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="14 5 3 9"/>'
-      + '<circle r="' + (IRIS_RADIUS - 1) + '" fill="none" stroke="#120001" stroke-opacity=".85" stroke-width="3.2"/>'
-      + '<g class="oeil-pupil"><circle r="' + PUPIL_RADIUS + '" fill="#000"/>'
-      + '<circle r="' + (PUPIL_RADIUS + 1.5) + '" fill="none" stroke="#2a0204" stroke-width="1.6"/>'
-      + '<path d="M0 -6.8 L1.6 -2.1 L6.5 -2.1 L2.6 0.9 L4 5.5 L0 2.7 L-4 5.5 L-2.6 0.9 L-6.5 -2.1 L-1.6 -2.1Z" fill="#e3121b" fill-opacity=".8" filter="url(#oeil-glow)"/></g>'
-      + '</g></g>'
-      // reflets humides (ils ne bougent pas avec l'iris)
-      + '<ellipse cx="128" cy="38" rx="15" ry="8" transform="rotate(-24 128 38)" fill="#fff" fill-opacity=".5" filter="url(#oeil-soft)"/>'
-      + '<circle cx="121" cy="43" r="3.2" fill="#fff" fill-opacity=".92"/>'
-      + '<ellipse cx="78" cy="86" rx="9" ry="2.6" fill="#fff" fill-opacity=".22" filter="url(#oeil-soft)"/>'
-      // ombres des paupières et rougeur des coins
-      + '<rect x="0" y="0" width="200" height="120" fill="url(#oeil-corner-left)"/>'
-      + '<rect x="0" y="0" width="200" height="120" fill="url(#oeil-corner-right)"/>'
-      + '<rect x="0" y="0" width="200" height="64" fill="url(#oeil-top-shadow)"/>'
-      + '<rect x="0" y="64" width="200" height="56" fill="url(#oeil-bottom-shadow)"/>'
-      // paupière supérieure (clignement et paupière lourde)
-      + '<g class="oeil-lid" style="transform:translateY(' + LID_REST + 'px)">'
-      + '<path d="M-10 -90 H210 V70 Q100 150 -10 70 Z" fill="url(#oeil-lid-skin)"/>'
-      + '<path d="M-10 70 Q100 150 210 70" fill="none" stroke="#0a0000" stroke-width="5"/>'
-      + '<path d="M-10 66 Q100 146 210 66" fill="none" stroke="#e3121b" stroke-opacity=".35" stroke-width="1.4"/>'
-      + '</g>'
-      + '</g>'
-      // contour, ligne humide, sourcil
-      + '<path d="' + ALMOND_PATH + '" fill="none" stroke="#0b0101" stroke-width="5"/>'
-      + '<path d="M26 82 C60 104 140 104 174 82" fill="none" stroke="#ff6a52" stroke-opacity=".3" stroke-width="1.3" stroke-linecap="round"/>'
-      + '<path d="M-2 24 C34 -22 150 -30 204 12 L206 30 C152 0 56 4 10 50 Z" fill="url(#oeil-brow)"/>'
-      + browHairsMarkup(random)
-      + '</g></svg>';
-  }
-
-  // Style commun : lueur rouge qui pulse, transitions douces.
   function injectStyle() {
     if (document.getElementById('oeil-style')) return;
     const style = document.createElement('style');
     style.id = 'oeil-style';
     style.textContent =
       '[data-oeil]{flex:none;align-self:center;line-height:0}'
-      + '[data-oeil] svg{display:block;width:100%;height:auto;overflow:visible;animation:oeil-pulse 4.5s ease-in-out infinite}'
-      + '@keyframes oeil-pulse{0%,100%{filter:drop-shadow(0 0 7px rgba(227,18,27,.45))}50%{filter:drop-shadow(0 0 18px rgba(227,18,27,.8))}}'
-      + '.oeil-look{transition:transform .13s ease-out}'
-      + '.oeil-pupil{transform-box:fill-box;transform-origin:center;transition:transform .3s ease-out}'
-      + '@media (prefers-reduced-motion:reduce){[data-oeil] svg{animation:none;filter:drop-shadow(0 0 10px rgba(227,18,27,.55))}.oeil-look,.oeil-pupil,.oeil-lid{transition:none}}';
+      + '[data-oeil] canvas,[data-oeil] img{display:block;width:100%;height:auto;aspect-ratio:' + CANVAS_ASPECT + '}';
     document.head.appendChild(style);
+  }
+
+  function showFallbackImage(mount) {
+    mount.innerHTML = '<img src="' + FALLBACK_IMAGE_URL + '" alt="">';
+  }
+
+  function approach(current, target, rate, deltaSeconds) {
+    return current + (target - current) * (1 - Math.exp(-rate * deltaSeconds));
   }
 
   function createSurveillanceEye(mount) {
     injectStyle();
-    mount.innerHTML = eyeMarkup();
     mount.setAttribute('aria-hidden', 'true');
-    const look = mount.querySelector('.oeil-look');
-    const pupil = mount.querySelector('.oeil-pupil');
-    const lid = mount.querySelector('.oeil-lid');
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false })
+      || canvas.getContext('experimental-webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+    const program = gl && createProgram(gl);
+    if (!program) { showFallbackImage(mount); return null; }
+    mount.innerHTML = '';
+    mount.appendChild(canvas);
+
+    gl.useProgram(program);
+    const vertexBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const positionLocation = gl.getAttribLocation(program, 'aPosition');
+    gl.enableVertexAttribArray(positionLocation);
+    gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+    const uniformNames = ['uResolution', 'uGaze', 'uPupil', 'uUpper', 'uLower', 'uBlink', 'uBlood', 'uTime'];
+    const uniforms = {};
+    uniformNames.forEach(name => { uniforms[name] = gl.getUniformLocation(program, name); });
+
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const state = {
+      gazeX: 0, gazeY: 0, fixationX: 0, fixationY: 0, tremorX: 0, tremorY: 0,
+      pupil: RELAXED.pupil, upper: RELAXED.upper, lower: RELAXED.lower, blood: RELAXED.blood,
+      target: Object.assign({}, RELAXED),
+      blink: 0, blinkStart: -1, nextBlinkAt: performance.now() + 2000,
+      lastPointerTime: 0, nextIdleMoveAt: 0, frozen: null,
+    };
 
-    let restingLid = LID_REST;
-    let lastPointerTime = 0;
+    function resize() {
+      const deviceScale = Math.min(MAX_DEVICE_SCALE, Math.max(RENDER_SCALE, window.devicePixelRatio || 1));
+      const cssWidth = Math.max(40, mount.clientWidth);
+      canvas.width = Math.round(cssWidth * deviceScale);
+      canvas.height = Math.round(cssWidth / CANVAS_ASPECT * deviceScale);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
 
-    function setLook(offsetX, offsetY) {
-      look.style.transform = 'translate(' + offsetX.toFixed(1) + 'px,' + offsetY.toFixed(1) + 'px)';
+    function draw(timeMs) {
+      const view = state.frozen || {
+        gazeX: state.gazeX + state.tremorX, gazeY: state.gazeY + state.tremorY,
+        pupil: state.pupil, upper: state.upper, lower: state.lower, blink: state.blink, blood: state.blood,
+      };
+      gl.uniform2f(uniforms.uResolution, canvas.width, canvas.height);
+      gl.uniform2f(uniforms.uGaze, view.gazeX, view.gazeY);
+      gl.uniform1f(uniforms.uPupil, view.pupil);
+      gl.uniform1f(uniforms.uUpper, view.upper);
+      gl.uniform1f(uniforms.uLower, view.lower);
+      gl.uniform1f(uniforms.uBlink, view.blink);
+      gl.uniform1f(uniforms.uBlood, view.blood);
+      gl.uniform1f(uniforms.uTime, (timeMs || 0) / 1000);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    function setPupil(scale) {
-      pupil.style.transform = 'scale(' + scale + ')';
-    }
-    function setLid(position, durationMs) {
-      lid.style.transition = reduceMotion ? 'none' : 'transform ' + durationMs + 'ms ease-in-out';
-      lid.style.transform = 'translateY(' + position + 'px)';
+
+    function fixate(targetX, targetY) {
+      // saccade : l'œil ne glisse pas, il saute d'un point de fixation à l'autre
+      if (Math.hypot(targetX - state.fixationX, targetY - state.fixationY) > SACCADE_THRESHOLD) {
+        state.fixationX = targetX;
+        state.fixationY = targetY;
+      }
     }
 
     window.addEventListener('pointermove', event => {
-      lastPointerTime = Date.now();
-      const box = mount.getBoundingClientRect();
+      state.lastPointerTime = performance.now();
+      const box = canvas.getBoundingClientRect();
       const deltaX = event.clientX - (box.left + box.width / 2);
       const deltaY = event.clientY - (box.top + box.height / 2);
-      const distance = Math.hypot(deltaX, deltaY) || 1;
-      const reach = Math.min(1, distance / 260);
-      setLook(deltaX / distance * MAX_LOOK_OFFSET.x * reach, deltaY / distance * MAX_LOOK_OFFSET.y * reach);
-      const isCursorNear = distance < CURSOR_NEAR_DISTANCE_PX;
-      setPupil(isCursorNear ? PUPIL_FOCUSED : PUPIL_RELAXED);
-      restingLid = isCursorNear ? LID_WIDE_OPEN : LID_REST;
-      setLid(restingLid, 220);
+      fixate(Math.max(-1, Math.min(1, deltaX / 420)), Math.max(-1, Math.min(1, -deltaY / 300)));
+      const isNear = Math.hypot(deltaX, deltaY) < CURSOR_NEAR_DISTANCE_PX;
+      state.target = Object.assign({}, isNear ? ALERT : RELAXED);
     }, { passive: true });
 
-    setLook(0, 0);
-    if (reduceMotion) return;
-
-    // Sans souris : regards en coin, puis l'œil se fixe droit devant, sur le visiteur.
-    setInterval(() => {
-      if (Date.now() - lastPointerTime < IDLE_BEFORE_WANDERING_MS) return;
-      if (Math.random() < 0.45) {
-        setLook(0, 0);
-        setPupil(PUPIL_FOCUSED);
-        restingLid = LID_WIDE_OPEN * 0.6 + LID_REST * 0.4;
+    function updateIdle(now) {
+      if (now - state.lastPointerTime < IDLE_BEFORE_WANDERING_MS || now < state.nextIdleMoveAt) return;
+      if (Math.random() < 0.5) {
+        fixate(0, 0);
+        state.fixationX = 0; state.fixationY = 0;
+        state.target = Object.assign({}, STARING);
+        state.nextIdleMoveAt = now + 2500 + Math.random() * 2500;
       } else {
-        setLook((Math.random() * 2 - 1) * MAX_LOOK_OFFSET.x, (Math.random() * 2 - 1) * MAX_LOOK_OFFSET.y);
-        setPupil(PUPIL_RELAXED + Math.random() * 0.15);
-        restingLid = LID_REST;
+        fixate((Math.random() * 2 - 1) * 0.8, (Math.random() * 2 - 1) * 0.5);
+        state.target = Object.assign({}, RELAXED);
+        state.nextIdleMoveAt = now + 900 + Math.random() * 1600;
       }
-      setLid(restingLid, 300);
-    }, 1900);
+    }
 
-    (function scheduleBlink() {
-      setTimeout(() => {
-        const blinkCount = Math.random() < 0.2 ? 2 : 1;
-        let blinksDone = 0;
-        (function blinkOnce() {
-          setLid(LID_CLOSED, 85);
-          setTimeout(() => {
-            setLid(restingLid, 170);
-            blinksDone += 1;
-            if (blinksDone < blinkCount) setTimeout(blinkOnce, 260);
-          }, 120);
-        })();
-        scheduleBlink();
-      }, 2500 + Math.random() * 5500);
-    })();
+    function updateBlink(now) {
+      if (state.blinkStart < 0 && now >= state.nextBlinkAt) state.blinkStart = now;
+      if (state.blinkStart < 0) return;
+      const elapsed = now - state.blinkStart;
+      const CLOSING_MS = 70, CLOSED_MS = 40, OPENING_MS = 130;
+      if (elapsed < CLOSING_MS) state.blink = elapsed / CLOSING_MS;
+      else if (elapsed < CLOSING_MS + CLOSED_MS) state.blink = 1;
+      else if (elapsed < CLOSING_MS + CLOSED_MS + OPENING_MS) state.blink = 1 - (elapsed - CLOSING_MS - CLOSED_MS) / OPENING_MS;
+      else {
+        state.blink = 0;
+        state.blinkStart = -1;
+        const isDoubleBlink = Math.random() < 0.18;
+        state.nextBlinkAt = now + (isDoubleBlink ? 180 : 2200 + Math.random() * 6000);
+      }
+    }
+
+    let lastFrameTime = performance.now();
+    let nextTremorAt = 0;
+    let isVisible = true;
+    function frame(now) {
+      const deltaSeconds = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+      if (!state.frozen) {
+        updateIdle(now);
+        updateBlink(now);
+        state.gazeX = approach(state.gazeX, state.fixationX, 30, deltaSeconds);
+        state.gazeY = approach(state.gazeY, state.fixationY, 30, deltaSeconds);
+        if (now >= nextTremorAt) {
+          state.tremorX = (Math.random() - 0.5) * 0.012;
+          state.tremorY = (Math.random() - 0.5) * 0.008;
+          nextTremorAt = now + 70 + Math.random() * 120;
+        }
+        state.pupil = approach(state.pupil, state.target.pupil, 5, deltaSeconds);
+        state.upper = approach(state.upper, state.target.upper, 9, deltaSeconds);
+        state.lower = approach(state.lower, state.target.lower, 9, deltaSeconds);
+        state.blood = approach(state.blood, state.target.blood, 2, deltaSeconds);
+      }
+      draw(now);
+      if (isVisible && !document.hidden) requestAnimationFrame(frame);
+    }
+    function restart() {
+      if (isVisible && !document.hidden) { lastFrameTime = performance.now(); requestAnimationFrame(frame); }
+    }
+
+    resize();
+    if ('ResizeObserver' in window) new ResizeObserver(() => { resize(); draw(performance.now()); }).observe(mount);
+    if (reduceMotion) {
+      state.frozen = { gazeX: 0, gazeY: 0, pupil: STARING.pupil, upper: STARING.upper, lower: STARING.lower, blink: 0, blood: STARING.blood };
+      draw(0);
+    } else {
+      document.addEventListener('visibilitychange', restart);
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(entries => {
+          const wasVisible = isVisible;
+          isVisible = entries[0].isIntersecting;
+          if (isVisible && !wasVisible) restart();
+        }).observe(mount);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // Pour les tests : figer l'œil dans un état donné (freeze(null) le relâche).
+    const controller = {
+      freeze(frozenState) {
+        state.frozen = frozenState ? Object.assign({ gazeX: 0, gazeY: 0, blink: 0 }, RELAXED, frozenState) : null;
+        draw(performance.now());
+      },
+    };
+    mount.oeil = controller;
+    return controller;
   }
 
   function mountAll() {
