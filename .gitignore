@@ -1,8 +1,15 @@
-# Fichiers générés par scripts/telecharger_assets.py
-# (recréés automatiquement à chaque déploiement GitHub Pages)
+# Fichiers générés par scripts/telecharger_assets.py (usage hors ligne)
 icons/
 assets/fond.jpg
 data/champions.js
+donnees/
 
 __pycache__/
 .DS_Store
+
+# Clé API Riot : ne jamais la publier
+.env
+
+# Games brutes collectées par notebooks/1_collecte.ipynb (volumineuses)
+donnees/
+.ipynb_checkpoints/
