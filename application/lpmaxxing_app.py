@@ -1,19 +1,23 @@
 """LPmaxxing, application locale (Windows) : la draft se remplit toute seule pendant le champ select.
 
 Au lancement :
-  1. met à jour le modèle (data/modele.js) depuis le site, si internet répond ;
-  2. sert l'interface (accueil + draft) sur http://127.0.0.1:52525 et l'ouvre dans le navigateur ;
+  1. sert l'interface (accueil + draft) sur http://127.0.0.1:52525 ;
+  2. l'affiche dans une fenêtre d'application (fenetre.py) ; si le moteur d'Edge (WebView2) manque, l'ouvre dans
+     Edge en mode application, sinon dans le navigateur par défaut ;
   3. surveille le client League of Legends (lecture seule, voir client_lol.py) et pousse son état aux pages
-     par un flux d'évènements (Server-Sent Events, /api/flux).
-Fermer cette fenêtre arrête l'application.
+     par un flux d'évènements (Server-Sent Events, /api/flux) ;
+  4. met à jour le modèle (data/modele.js) depuis le site en tâche de fond, si internet répond.
+Fermer la fenêtre arrête l'application. Sans console, les messages vont dans %LOCALAPPDATA%\\LPmaxxing\\journal.txt.
 
-Options (pour les tests) : --port N, --lockfile CHEMIN (client simulé), --sans-navigateur, --sans-mise-a-jour.
+Options (pour les tests) : --port N, --lockfile CHEMIN (client simulé), --sans-fenetre (serveur seul),
+--sans-mise-a-jour. Variable LPMAXXING_DEBUG=1 : outils de développement dans la fenêtre (F12, clic droit).
 """
 
 import argparse
 import json
 import mimetypes
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -25,15 +29,19 @@ from pathlib import Path
 
 from client_lol import ClientLeague, normaliser_session, trouver_identifiants
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PORT_PAR_DEFAUT = 52525                       # fixe : le dossier (localStorage) est lié à cette adresse
 SITE_PUBLIC = os.environ.get("LPMAXXING_SITE", "https://akshanno1.github.io/lp-maxxing/")
 INTERVALLE_SURVEILLANCE_SECONDES = 1.0
 INTERVALLE_RECHERCHE_CLIENT_SECONDES = 2.5
-DELAI_MISE_A_JOUR_SECONDES = 5
-PING_FLUX_SECONDES = 15
-FICHIERS_DU_SITE = {"index.html", "draft.html", "dossier.js", "oeil.js", "oeil.png", "logo.png", "favicon.png",
-                    "data/modele.js", "data/champions.js"}
+DELAI_MISE_A_JOUR_SECONDES = 8
+PING_FLUX_SECONDES = 5                        # une page fermée est repérée au ping suivant
+TAILLE_MAXIMALE_JOURNAL_OCTETS = 512 * 1024
+# Sans fenêtre d'application (navigateur de secours) : on s'arrête quand plus aucune page n'est ouverte.
+DELAI_PREMIERE_PAGE_SECONDES = 90
+DELAI_SANS_PAGE_SECONDES = 15
+FICHIERS_DU_SITE = {"index.html", "draft.html", "dossier.js", "fenetre.js", "oeil.js", "oeil.png", "logo.png",
+                    "favicon.png", "data/modele.js", "data/champions.js"}
 
 
 def dossier_du_site():
@@ -43,35 +51,51 @@ def dossier_du_site():
     return Path(__file__).resolve().parent.parent
 
 
-def dossier_cache():
+def dossier_donnees():
     base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), ".cache")
     dossier = Path(base) / "LPmaxxing"
     dossier.mkdir(parents=True, exist_ok=True)
     return dossier
 
 
-def mettre_a_jour_le_modele():
-    """Télécharge la dernière version de data/modele.js. Renvoie le chemin du fichier à servir (ou None)."""
-    cible = dossier_cache() / "modele.js"
+def preparer_journal():
+    """Exe sans console : print() et les erreurs vont dans journal.txt (utile pour comprendre un souci)."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    chemin = dossier_donnees() / "journal.txt"
+    try:
+        if chemin.exists() and chemin.stat().st_size > TAILLE_MAXIMALE_JOURNAL_OCTETS:
+            chemin.unlink()
+        journal = open(chemin, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    journal.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} · LPmaxxing {VERSION} =====\n")
+    sys.stdout = sys.stderr = journal
+
+
+def mettre_a_jour_le_modele(cible):
+    """Télécharge la dernière version de data/modele.js dans le cache (écriture atomique)."""
     try:
         with urllib.request.urlopen(SITE_PUBLIC + "data/modele.js", timeout=DELAI_MISE_A_JOUR_SECONDES) as reponse:
             contenu = reponse.read()
         if b"window.MODELE_DRAFT" not in contenu[:400]:
             raise ValueError("fichier inattendu")
-        cible.write_bytes(contenu)
+        provisoire = cible.with_suffix(".tmp")
+        provisoire.write_bytes(contenu)
+        os.replace(provisoire, cible)
         print("  Modèle à jour (téléchargé depuis le site).")
-    except Exception as erreur:  # hors ligne, site indisponible… : on garde la version embarquée ou en cache
+    except Exception as erreur:  # hors ligne, site indisponible… : on garde la version en cache ou embarquée
         print(f"  Modèle : pas de mise à jour ({erreur.__class__.__name__}), version locale utilisée.")
-    return cible if cible.exists() else None
 
 
 class EtatPartage:
-    """Dernier état du client, et réveil des flux d'évènements quand il change."""
+    """Dernier état du client, réveil des flux d'évènements quand il change, et nombre de pages ouvertes."""
 
     def __init__(self):
         self.condition = threading.Condition()
         self.version = 0
         self.etat = {"clientConnected": False, "phase": "None", "session": None}
+        self.pages_ouvertes = 0
 
     def publier(self, nouvel_etat):
         with self.condition:
@@ -85,6 +109,10 @@ class EtatPartage:
         with self.condition:
             self.condition.wait_for(lambda: self.version != version_connue, timeout=delai)
             return self.version, self.etat
+
+    def compter_page(self, variation):
+        with self.condition:
+            self.pages_ouvertes += variation
 
 
 def surveiller_le_client(etat_partage, lockfile_force, arret):
@@ -121,13 +149,13 @@ def surveiller_le_client(etat_partage, lockfile_force, arret):
         arret.wait(INTERVALLE_SURVEILLANCE_SECONDES)
 
 
-def fabriquer_gestionnaire(etat_partage, racine_site, modele_a_jour, port):
+def fabriquer_gestionnaire(etat_partage, racine_site, modele_en_cache, port):
     hotes_autorises = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Gestionnaire(BaseHTTPRequestHandler):
         server_version = "LPmaxxing/" + VERSION
 
-        def log_message(self, format, *arguments):  # pas de journal de chaque requête dans la console
+        def log_message(self, format, *arguments):  # pas de journal de chaque requête
             return
 
         def do_GET(self):
@@ -157,7 +185,9 @@ def fabriquer_gestionnaire(etat_partage, racine_site, modele_a_jour, port):
             if relatif not in FICHIERS_DU_SITE:      # liste fermée : rien d'autre n'est servi
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            fichier = modele_a_jour if (relatif == "data/modele.js" and modele_a_jour) else racine_site / relatif
+            fichier = racine_site / relatif
+            if relatif == "data/modele.js" and modele_en_cache is not None and modele_en_cache.is_file():
+                fichier = modele_en_cache
             if not fichier.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -175,6 +205,7 @@ def fabriquer_gestionnaire(etat_partage, racine_site, modele_a_jour, port):
             self.send_header("Connection", "keep-alive")
             self.end_headers()
             version_connue = -1
+            etat_partage.compter_page(+1)
             try:
                 while True:
                     version, etat = etat_partage.attendre_changement(version_connue, PING_FLUX_SECONDES)
@@ -185,7 +216,9 @@ def fabriquer_gestionnaire(etat_partage, racine_site, modele_a_jour, port):
                         self.wfile.write(b": ping\n\n")    # garde la connexion ouverte
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-                return                                  # onglet fermé
+                return                                  # page fermée
+            finally:
+                etat_partage.compter_page(-1)
 
     return Gestionnaire
 
@@ -198,49 +231,131 @@ def application_deja_lancee(port):
         return False
 
 
+def trouver_edge():
+    if sys.platform != "win32":
+        return None
+    candidats = []
+    for variable in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+        base = os.environ.get(variable)
+        if base:
+            candidats.append(Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+    return next((chemin for chemin in candidats if chemin.is_file()), None)
+
+
+def ouvrir_dans_le_navigateur(adresse):
+    """Secours sans fenêtre d'application : Edge en mode application (sans onglets ni barre d'adresse)."""
+    edge = trouver_edge()
+    if edge is not None:
+        try:
+            subprocess.Popen([str(edge), f"--app={adresse}", "--window-size=1320,880"], close_fds=True)
+            print("  Interface ouverte dans Edge (mode application).")
+            return
+        except OSError:
+            pass
+    webbrowser.open(adresse)
+    print("  Interface ouverte dans le navigateur.")
+
+
+def attendre_la_fermeture_des_pages(etat_partage, arret):
+    """Mode navigateur : rend la main quand plus aucune page de l'interface n'est ouverte."""
+    debut = time.monotonic()
+    une_page_a_ete_ouverte = False
+    sans_page_depuis = None
+    while not arret.wait(1):
+        if etat_partage.pages_ouvertes > 0:
+            une_page_a_ete_ouverte = True
+            sans_page_depuis = None
+            continue
+        maintenant = time.monotonic()
+        if not une_page_a_ete_ouverte:
+            if maintenant - debut > DELAI_PREMIERE_PAGE_SECONDES:
+                return
+            continue
+        if sans_page_depuis is None:
+            sans_page_depuis = maintenant
+        elif maintenant - sans_page_depuis > DELAI_SANS_PAGE_SECONDES:
+            return
+
+
+def attendre_sans_fin(arret):
+    try:
+        while not arret.wait(0.5):
+            pass
+    except KeyboardInterrupt:
+        pass
+
+
 def main():
     parseur = argparse.ArgumentParser(description="LPmaxxing, application locale")
     parseur.add_argument("--port", type=int, default=PORT_PAR_DEFAUT)
     parseur.add_argument("--lockfile", help="lockfile à utiliser (client simulé pour les tests)")
-    parseur.add_argument("--sans-navigateur", action="store_true", help="ne pas ouvrir le navigateur")
+    parseur.add_argument("--sans-fenetre", "--sans-navigateur", dest="sans_fenetre", action="store_true",
+                         help="serveur seul, sans fenêtre ni navigateur (tests)")
+    parseur.add_argument("--navigateur", action="store_true", help="ouvrir dans le navigateur au lieu de la fenêtre")
     parseur.add_argument("--sans-mise-a-jour", action="store_true", help="ne pas télécharger le modèle")
     options = parseur.parse_args()
     adresse = f"http://127.0.0.1:{options.port}/"
+    preparer_journal()
+
+    import fenetre                                 # après le journal : pywebview écrit ses messages dans stderr
 
     print(f"LPmaxxing {VERSION} · Ministère de l'Elo")
     print("LPmaxxing n'est pas approuvé par Riot Games.")
     print("Lecture seule : aucune action dans le client, aucune donnée de jeu envoyée sur internet.\n")
     if application_deja_lancee(options.port):
-        print("  Déjà lancée : ouverture de l'interface.")
-        if not options.sans_navigateur:
-            webbrowser.open(adresse)
+        print("  Déjà lancée : on remet l'interface devant.")
+        if not options.sans_fenetre and not fenetre.ramener_au_premier_plan():
+            ouvrir_dans_le_navigateur(adresse)
         return
 
-    modele_a_jour = None if options.sans_mise_a_jour else mettre_a_jour_le_modele()
+    modele_en_cache = None if options.sans_mise_a_jour else dossier_donnees() / "modele.js"
     etat_partage = EtatPartage()
-    gestionnaire = fabriquer_gestionnaire(etat_partage, dossier_du_site(), modele_a_jour, options.port)
+    gestionnaire = fabriquer_gestionnaire(etat_partage, dossier_du_site(), modele_en_cache, options.port)
     try:
         serveur = ThreadingHTTPServer(("127.0.0.1", options.port), gestionnaire)
     except OSError:
-        print(f"  Le port {options.port} est occupé par un autre programme. Ferme-le, puis relance LPmaxxing.")
-        input("  Entrée pour quitter… ")
+        fenetre.boite_de_message(f"Le port {options.port} est occupé par un autre programme.\n"
+                                 "Ferme-le, puis relance LPmaxxing.")
         return
     serveur.daemon_threads = True
     arret = threading.Event()
+    threading.Thread(target=serveur.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
     threading.Thread(target=surveiller_le_client, args=(etat_partage, options.lockfile, arret), daemon=True).start()
-
+    if modele_en_cache is not None:
+        threading.Thread(target=mettre_a_jour_le_modele, args=(modele_en_cache,), daemon=True).start()
     print(f"  Interface : {adresse}")
-    print("  Ferme cette fenêtre pour arrêter LPmaxxing.\n")
-    if not options.sans_navigateur:
-        threading.Timer(0.6, webbrowser.open, args=(adresse,)).start()
+
     try:
-        serveur.serve_forever(poll_interval=0.5)
-    except KeyboardInterrupt:
-        pass
+        if options.sans_fenetre:
+            attendre_sans_fin(arret)
+        else:
+            fenetre_ouverte = False
+            if not options.navigateur:
+                fenetre_ouverte = fenetre.ouvrir_fenetre(adresse, dossier_donnees(),
+                                                         debogage=os.environ.get("LPMAXXING_DEBUG") == "1")
+            if fenetre_ouverte:
+                print("  Fenêtre fermée.")
+            else:
+                ouvrir_dans_le_navigateur(adresse)
+                attendre_la_fermeture_des_pages(etat_partage, arret)
+                print("  Plus aucune page ouverte.")
     finally:
         arret.set()
+        serveur.shutdown()
         serveur.server_close()
+        print("  LPmaxxing arrêté.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:                               # sans console, une erreur doit quand même se voir
+        import traceback
+        traceback.print_exc()
+        try:
+            import fenetre
+            fenetre.boite_de_message("LPmaxxing a rencontré une erreur et s'est arrêté.\n"
+                                     "Détails : %LOCALAPPDATA%\\LPmaxxing\\journal.txt")
+        except Exception:
+            pass
+        raise SystemExit(1)

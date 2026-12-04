@@ -138,7 +138,7 @@
 :host{all:initial;--paper:#f1e4cd;--paper-ink:#1b1311;--paper-muted:#6b5a50;--pen:#1a2a5e;--red:#e3121b;--blood:#8e0b10;--ink:#f3e6d3;--muted:#b19d93}
 *{box-sizing:border-box;min-width:0}
 button,input,select{font:inherit;color:inherit}
-.layer{position:fixed;inset:0;z-index:30;display:flex;overflow:auto;padding:18px;background:rgba(5,2,2,.82);backdrop-filter:blur(2px);
+.layer{position:fixed;inset:var(--barre-fenetre,0px) 0 0;z-index:30;display:flex;overflow:auto;overscroll-behavior:contain;padding:18px;background:rgba(5,2,2,.82);backdrop-filter:blur(2px);
   font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);transition:opacity .35s ease}
 .layer.is-filed{opacity:0;pointer-events:none}
 .layer.no-anim,.layer.no-anim .sheet{transition:none}

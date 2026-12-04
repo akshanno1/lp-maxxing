@@ -11,6 +11,7 @@ Une seule page HTML statique, rien à lancer pour l'utiliser. Objectif : +25 LP.
 index.html                          l'accueil : dossier du joueur (pseudo, grade, poste, région), puis accès à la draft
 draft.html                          l'interface de draft (HTML + CSS + JavaScript, un seul fichier)
 dossier.js                          dossier du joueur (fiche en surcouche, tampon, onglet), commun aux deux pages
+fenetre.js                          barre de titre de la fenêtre de l'application (inactive sur le site)
 oeil.js, oeil.png                   l'œil du Ministère (rendu WebGL) et son image de secours
 logo.png, favicon.png               le logo et l'icône de l'onglet
 application/                        l'application Windows (LPmaxxing.exe) qui remplit la draft depuis le client
@@ -33,10 +34,22 @@ icons/, assets/, data/champions.js  générés par le script, pour l'usage hors 
 
 ## Application Windows (LPmaxxing.exe)
 
-L'application sert l'accueil et la draft sur `http://127.0.0.1:52525`, les ouvre dans le navigateur, et remplit
-la draft toute seule pendant le champ select : camp, bans, picks dans l'ordre, postes de ton équipe, ta case
+L'application sert l'accueil et la draft sur `http://127.0.0.1:52525`, les affiche dans sa propre fenêtre, et
+remplit la draft toute seule pendant le champ select : camp, bans, picks dans l'ordre, postes de ton équipe, ta case
 (« Toi »). L'accueil affiche la phase du client (salon, recherche, partie trouvée) et bascule sur la draft au
-champ select. La fenêtre noire affiche l'état ; la fermer arrête l'application.
+champ select. Fermer la fenêtre arrête l'application.
+
+- **Fenêtre d'application.** `application/fenetre.py` ouvre l'interface avec pywebview et le moteur d'Edge déjà
+  présent sur Windows (WebView2), dans une fenêtre sans bordure. La barre de titre est dessinée par le site
+  (`fenetre.js`, active seulement dans cette fenêtre) : épingle « au premier plan » (pour garder la draft à côté du
+  client), réduire, agrandir (la barre des tâches reste visible), fermer. Glisser la barre déplace la fenêtre,
+  double-cliquer l'agrandit, les bords la redimensionnent. Taille, position, agrandissement et épingle sont gardés
+  dans `%LOCALAPPDATA%\LPmaxxing\fenetre.json`. Relancer l'exe remet la fenêtre ouverte au premier plan.
+- **Secours.** Sans WebView2, l'interface s'ouvre dans Edge en mode application (sans onglets ni barre d'adresse),
+  sinon dans le navigateur ; l'application s'arrête alors une vingtaine de secondes après la fermeture de la
+  dernière page.
+- **Pas de console.** Les messages vont dans `%LOCALAPPDATA%\LPmaxxing\journal.txt`. Pour déboguer la page :
+  variable d'environnement `LPMAXXING_DEBUG=1` (F12 et clic droit actifs).
 
 - **Lecture seule.** Trois lectures (GET) sur l'API locale du client : `/lol-gameflow/v1/gameflow-phase`,
   `/lol-champ-select/v1/session`, `/lol-game-data/assets/v1/champion-summary.json`. Aucune action n'est envoyée
@@ -46,23 +59,28 @@ champ select. La fenêtre noire affiche l'état ; la fermer arrête l'applicatio
   par défaut, ou variable d'environnement `LPMAXXING_DOSSIER_LOL`).
 - **Serveur local.** Écoute seulement sur 127.0.0.1, ne sert qu'une liste fermée de fichiers, refuse les requêtes
   d'un autre site (en-tête `Host`). L'état arrive aux pages par un flux d'évènements (`/api/flux`).
-- **Modèle.** Au lancement, `data/modele.js` est téléchargé depuis le site (mis en cache dans
-  `%LOCALAPPDATA%\LPmaxxing`) ; sans internet, la version embarquée sert.
-- **Le dossier** de l'application est séparé de celui du site (le navigateur range les données par adresse).
+- **Modèle.** Au lancement, `data/modele.js` est téléchargé en tâche de fond depuis le site (mis en cache dans
+  `%LOCALAPPDATA%\LPmaxxing`) ; sans internet, la version en cache ou embarquée sert.
+- **Le dossier** de l'application est séparé de celui du site, et celui de la fenêtre de celui d'un navigateur
+  (les données sont rangées par adresse et par navigateur) : il se remplit une fois dans la fenêtre.
 
-Fichiers : `application/lpmaxxing_app.py` (serveur et surveillance), `application/client_lol.py` (connexion et mise
-en forme de la session), `application/faux_client.py` (client simulé pour les tests), `application/construire.py`
-(construction de l'exe).
+Fichiers : `application/lpmaxxing_app.py` (serveur et surveillance), `application/fenetre.py` (fenêtre),
+`application/client_lol.py` (connexion et mise en forme de la session), `application/faux_client.py` (client simulé
+pour les tests), `application/construire.py` (construction de l'exe), `fenetre.js` (barre de titre).
 
-**Tester sans le jeu** (n'importe quel système, Python 3.10+, `pip install psutil`) :
+**Tester sans le jeu** (Python 3.10+, `pip install -r application/requirements.txt`) :
 
 ```
 python application/faux_client.py --lockfile lockfile_test --rythme 2
 python application/lpmaxxing_app.py --lockfile lockfile_test
 ```
 
-**Construire l'exe.** Automatique : pousser un tag de version (`git tag v1.0.0`, `git push origin v1.0.0`) lance
+`--navigateur` ouvre l'interface dans le navigateur au lieu de la fenêtre, `--sans-fenetre` lance le serveur seul.
+
+**Construire l'exe.** Automatique : pousser un tag de version (`git tag v1.1.0`, `git push origin v1.1.0`) lance
 `.github/workflows/application.yml` sur une machine Windows de GitHub, qui publie `LPmaxxing.exe` dans Releases.
+Un commit sur `main` qui touche l'application lance la même construction sans publier : l'exe, une capture d'écran
+de la fenêtre et le journal sont dans les artefacts du run (onglet Actions).
 Le bouton de téléchargement de l'accueil pointe vers `releases/latest/download/LPmaxxing.exe`. À la main, sur Windows :
 `pip install -r application/requirements.txt` puis `python application/construire.py` (résultat : `dist/LPmaxxing.exe`).
 L'exe n'est pas signé : Windows SmartScreen affiche un avertissement au premier lancement.

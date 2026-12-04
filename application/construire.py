@@ -17,7 +17,7 @@ RACINE = Path(__file__).resolve().parent.parent
 DOSSIER_APPLICATION = RACINE / "application"
 DOSSIER_CONSTRUCTION = RACINE / "build" / "application"
 DOSSIER_SITE = DOSSIER_CONSTRUCTION / "site"
-FICHIERS_INTERFACE = ["index.html", "draft.html", "dossier.js", "oeil.js", "oeil.png", "logo.png", "favicon.png"]
+FICHIERS_INTERFACE = ["index.html", "draft.html", "dossier.js", "fenetre.js", "oeil.js", "oeil.png", "logo.png", "favicon.png"]
 FICHIERS_DONNEES_OPTIONNELS = ["data/modele.js", "data/champions.js"]
 
 
@@ -42,7 +42,7 @@ def main():
         str(DOSSIER_APPLICATION / "lpmaxxing_app.py"),
         "--name", "LPmaxxing",
         "--onefile",
-        "--console",                                   # la fenêtre affiche l'état ; la fermer arrête l'application
+        "--noconsole",                                 # pas de fenêtre noire : l'interface a sa propre fenêtre
         "--icon", str(DOSSIER_APPLICATION / "icone.ico"),
         "--add-data", f"{DOSSIER_SITE}{separateur}site",
         "--paths", str(DOSSIER_APPLICATION),

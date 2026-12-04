@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LPmaxxing · Attente d'une game</title>
+<script src="fenetre.js"></script>
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="prefetch" href="draft.html">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,7 +31,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-
 button,input,select{font:inherit;color:inherit}
 
 /* ---------- Écran d'attente ---------- */
-.wrap{max-width:1040px;margin:0 auto;padding:22px max(16px,3vw) 28px;min-height:100vh;display:flex;flex-direction:column}
+.wrap{max-width:1040px;margin:0 auto;padding:22px max(16px,3vw) 28px;min-height:calc(100vh - var(--barre-fenetre,0px));display:flex;flex-direction:column}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
 .logo{width:clamp(160px,22vw,250px);height:auto;filter:drop-shadow(0 8px 24px rgba(227,18,27,.45))}
 .ticker{overflow:hidden;margin:18px 0 0;transform:rotate(-1deg);background:var(--red);color:var(--ink);border-block:3px solid #0b0505;outline:1px solid var(--red);box-shadow:0 10px 30px rgba(227,18,27,.3)}
