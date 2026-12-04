@@ -235,6 +235,23 @@ body.alert-lp .alert-frame{display:block}
 @media (prefers-reduced-motion:reduce){.alarm,.alarm-box{animation:none}}
 .legal{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.5}
 .legal p{margin:0 0 4px}
+.live-status{display:flex;align-items:center;gap:10px;width:fit-content;margin:14px auto 0;padding:7px 14px;background:var(--panel);border:1px solid var(--line);font:600 13px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+.live-status[hidden]{display:none}
+.live-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#e0b43a;box-shadow:0 0 8px #e0b43a}
+.live-dot.on{background:#3fcf7a;box-shadow:0 0 8px #3fcf7a;animation:live-pulse 1.6s ease-in-out infinite}
+.live-dot.off{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes live-pulse{50%{opacity:.35}}
+.slot.is-me{box-shadow:inset 0 0 0 1px rgba(243,230,211,.55)}
+.me-badge{margin-left:6px;padding:0 5px;background:var(--ink);color:#0b0505;font:400 11px/1.4 Anton,Impact,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){.live-dot.on{animation:none}}
+/* Passage accueil ⇄ draft sans « flash » : le navigateur fond les deux pages et fait glisser
+   le logo, l'œil, le bandeau et l'onglet du dossier d'une position à l'autre (Chrome, Edge, Safari récents). */
+@view-transition{navigation:auto}
+header .logo{view-transition-name:logo}
+.eye-mount{view-transition-name:oeil}
+.ticker{view-transition-name:ticker}
+::view-transition-group(*){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
 </style>
 </head>
 <body>
@@ -267,6 +284,7 @@ body.alert-lp .alert-frame{display:block}
   </header>
 
   <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
+  <p class="live-status" id="live-status" role="status" hidden><span class="live-dot" id="live-dot"></span><span id="live-text"></span></p>
 
   <main class="board" id="board">
     <section class="area-bb" aria-label="Bans équipe bleue">
@@ -350,6 +368,7 @@ body.alert-lp .alert-frame{display:block}
 <p class="sr-only" id="announce" aria-live="polite"></p>
 
 <!-- Généré par scripts/telecharger_assets.py. S'il manque, la page utilise sa liste intégrée. -->
+<script src="dossier.js"></script>
 <script src="data/champions.js"></script>
 <!-- Optionnel : modèle entraîné (window.MODELE_DRAFT). S'il manque, une prévision de démonstration est utilisée. -->
 <script src="data/modele.js"></script>
@@ -488,7 +507,7 @@ function pickNumber(side, index) {
 function computeNextAction() {
   const bansFilled = SIDES.reduce((total, side) => total + draftState.bans[side].filter(Boolean).length, 0);
   const picksFilled = SIDES.reduce((total, side) => total + draftState.picks[side].filter(Boolean).length, 0);
-  if (bansFilled < 10 && picksFilled === 0) return { phase: 'bans', bansFilled, picksFilled };
+  if (bansFilled < 10 && picksFilled === 0 && !liveBansDone()) return { phase: 'bans', bansFilled, picksFilled };
   for (let orderPosition = 0; orderPosition < PICK_ORDER.length; orderPosition++) {
     const [side, index] = PICK_ORDER[orderPosition];
     if (!draftState.picks[side][index]) return { phase: 'pick', side, index, number: orderPosition + 1, bansFilled, picksFilled };
@@ -573,9 +592,10 @@ function forecastMarkup(side, index, championId) {
 
 function renderBoard() {
   const nextAction = computeNextAction();
-  forecastActive = nextAction.bansFilled === 10;
+  forecastActive = nextAction.bansFilled === 10 || liveBansDone();
   if (!forecastActive) Object.keys(lastForecastSignatures).forEach(key => delete lastForecastSignatures[key]);
   boardElement.classList.toggle('forecasting', forecastActive);
+  const meIndex = myRowIndex();
   for (const side of SIDES) {
     document.getElementById('bans-' + side).innerHTML = draftState.bans[side].map((championId, index) => {
       const label = 'Ban ' + (index + 1) + ' ' + SIDE_LABEL[side] + (championId ? ', ' + championName(championId) : '');
@@ -590,7 +610,8 @@ function renderBoard() {
       const roleOptions = '<option value=""' + (manualRole ? '' : ' selected') + '>Auto' + (autoRole ? ' · ' + autoRole : '') + '</option>'
         + ROLES.map(role => '<option value="' + role + '"' + (role === manualRole ? ' selected' : '') + '>' + role + '</option>').join('');
       const nameMarkup = championId ? '<span class="name">' + escapeHtml(championName(championId)) + '</span>' : '<span class="name empty">Choisir un champion</span>';
-      return '<div class="slot ' + side + (isNext ? ' is-next' : '') + '"><button type="button" class="pick-btn" data-kind="pick" data-side="' + side + '" data-index="' + index + '" aria-label="Pick ' + number + ' ' + SIDE_LABEL[side] + '">' + iconMarkup(championId) + '<span class="txt"><span class="order">Pick ' + number + '</span>' + nameMarkup + '</span></button><select class="role' + (manualRole ? '' : ' auto') + '" data-side="' + side + '" data-index="' + index + '" aria-label="Rôle du pick ' + number + '" title="' + (manualRole ? 'Rôle choisi à la main' : 'Rôle déduit des picks et des bans (choisis-le à la main si tu le connais)') + '">' + roleOptions + '</select>' + forecastMarkup(side, index, championId) + '</div>';
+      const isMe = side === userSide && index === meIndex;
+      return '<div class="slot ' + side + (isNext ? ' is-next' : '') + (isMe ? ' is-me' : '') + '"><button type="button" class="pick-btn" data-kind="pick" data-side="' + side + '" data-index="' + index + '" aria-label="Pick ' + number + ' ' + SIDE_LABEL[side] + '">' + iconMarkup(championId) + '<span class="txt"><span class="order">Pick ' + number + (isMe ? '<span class="me-badge">Toi</span>' : '') + '</span>' + nameMarkup + '</span></button><select class="role' + (manualRole ? '' : ' auto') + '" data-side="' + side + '" data-index="' + index + '" aria-label="Rôle du pick ' + number + '" title="' + (manualRole ? 'Rôle choisi à la main' : 'Rôle déduit des picks et des bans (choisis-le à la main si tu le connais)') + '">' + roleOptions + '</select>' + forecastMarkup(side, index, championId) + '</div>';
     }).join('');
   }
   renderCentre(nextAction);
@@ -1531,11 +1552,12 @@ function teamPlan(side) {
 }
 const alarmElement = document.getElementById('alarm');
 let alarmTimer = null;
-function showForecastAlarm() {
+// En direct du client, l'alerte reste moins longtemps : les picks commencent tout de suite.
+function showForecastAlarm(durationMs = 4500) {
   alarmElement.hidden = false;
   document.getElementById('announce').textContent = 'Prévision effectuée. Faites honneur au régime.';
   clearTimeout(alarmTimer);
-  alarmTimer = setTimeout(hideForecastAlarm, 4500);
+  alarmTimer = setTimeout(hideForecastAlarm, durationMs);
 }
 function hideForecastAlarm() {
   clearTimeout(alarmTimer);
@@ -1736,25 +1758,114 @@ function drawRays() {
 drawRays();
 renderTicker();
 
-window.LPmaxxing = { setWinProbability, showVerdict, renderBoard };
+// ---------- Dossier et application locale ----------
+// Grade choisi dans la fiche du dossier : appliqué sans recharger la page.
+function setLevelFromDossier(level) {
+  if (availableLevels().includes(level)) userLevel = level;
+  renderLevelSelect();
+  renderBoard();
+}
+
+// Ta ligne dans ton équipe : celle du client en direct, sinon celle de ton poste principal (dossier).
+function myRowIndex() {
+  if (liveSession && liveSession.camp === userSide && Number.isInteger(liveSession.localRow)) return liveSession.localRow;
+  const profile = window.LPMDossier ? window.LPMDossier.readProfile() : null;
+  return profile ? draftState.roles[userSide].indexOf(profile.role) : -1;
+}
+
+// Servie par LPmaxxing.exe (http://127.0.0.1:52525), la page reçoit l'état du champ select par un flux d'évènements.
+// Le client fait foi pour les picks, les bans, ton camp et les postes de ton équipe ;
+// les postes adverses restent ceux que tu choisis (ou « Auto »). Rien n'est envoyé au client : lecture seule.
+const isServedLocally = ['127.0.0.1', 'localhost'].includes(location.hostname);
+let liveStatus = null;
+let liveSession = null;
+function liveBansDone() {
+  return Boolean(liveSession && liveSession.bansDone);
+}
+function championIdFromClient(entry) {
+  if (!entry) return null;
+  if (championsById.has(entry.alias)) return entry.alias;
+  const wantedAlias = normalize(entry.alias || '');
+  const wantedName = normalize(entry.name || '');
+  const match = champions.find(champion => normalize(champion.id) === wantedAlias || (wantedName && normalize(champion.name) === wantedName));
+  return match ? match.id : (entry.alias || null);
+}
+function applyClientSession(session) {
+  const isNewSession = !liveSession || liveSession.id !== session.id;
+  const bansWereDone = liveBansDone();
+  const before = computeNextAction();
+  const userPicksBefore = draftState.picks[session.camp].slice();
+  const nextDraft = {
+    bans: { blue: session.bans.blue.map(championIdFromClient), red: session.bans.red.map(championIdFromClient) },
+    picks: { blue: session.picks.blue.map(championIdFromClient), red: session.picks.red.map(championIdFromClient) },
+    roles: { blue: draftState.roles.blue.slice(), red: draftState.roles.red.slice() },
+  };
+  nextDraft.roles[session.camp] = session.roles.map(role => (ROLES.includes(role) ? role : null));
+  if (isNewSession) nextDraft.roles[otherSide(session.camp)] = Array(5).fill(null);
+  liveSession = session;
+  const campChanged = userSide !== session.camp;
+  if (campChanged) {
+    userSide = session.camp;
+    try { localStorage.setItem(CAMP_STORAGE_KEY, userSide); } catch (error) {}
+    renderProjection();
+  }
+  const draftChanged = JSON.stringify(nextDraft) !== JSON.stringify({ bans: draftState.bans, picks: draftState.picks, roles: draftState.roles });
+  if (!draftChanged && !campChanged && bansWereDone === liveBansDone()) return;
+  if (pickerContext) closePicker(false);
+  draftState = nextDraft;
+  isExampleDraft = false;
+  afterChange();
+  // Mêmes effets que la saisie à la main : alerte de fin des bans, tampon sur tes picks, verdict final.
+  const after = computeNextAction();
+  const forecastStarted = (before.bansFilled < 10 && after.bansFilled === 10) || (!bansWereDone && liveBansDone() && before.bansFilled < 10);
+  if (forecastStarted && !isNewSession) showForecastAlarm(2200);
+  draftState.picks[userSide].forEach((championId, index) => { if (championId && !userPicksBefore[index] && !isNewSession) stampSlot(userSide, index); });
+  if (before.phase !== 'done' && after.phase === 'done' && !isNewSession) setTimeout(showVerdict, 900);
+}
+function renderLiveStatus() {
+  const element = document.getElementById('live-status');
+  element.hidden = !isServedLocally;
+  if (!isServedLocally) return;
+  const dot = document.getElementById('live-dot');
+  const text = document.getElementById('live-text');
+  const status = liveStatus || { clientConnected: false };
+  dot.className = 'live-dot' + (!status.clientConnected ? ' off' : status.phase === 'ChampSelect' ? ' on' : '');
+  if (!status.clientConnected) text.textContent = 'Client LoL introuvable · lance League of Legends (la saisie à la main reste possible)';
+  else if (status.phase === 'ChampSelect') text.textContent = 'En direct du client · champ select';
+  else if (status.phase === 'InProgress' || status.phase === 'GameStart') text.textContent = 'Partie en cours · la draft reste affichée';
+  else text.textContent = 'Client connecté · en attente du prochain champ select';
+}
+function connectToApplication() {
+  const events = new EventSource('/api/flux');
+  events.onmessage = event => {
+    let status;
+    try { status = JSON.parse(event.data); } catch (error) { return; }
+    liveStatus = status;
+    if (status.clientConnected && status.phase === 'ChampSelect' && status.session) applyClientSession(status.session);
+    renderLiveStatus();
+  };
+  events.onerror = () => { liveStatus = { clientConnected: false }; renderLiveStatus(); };
+}
+
+window.LPmaxxing = { setWinProbability, showVerdict, renderBoard, setLevelFromDossier, applyClientSession };
 // Fond local en premier calque ; s'il manque, la splash Data Dragon apparaît dessous.
 document.querySelector('.splash').style.backgroundImage = 'url("' + LOCAL_BACKGROUND_URL + '"), url("' + BACKGROUND_SPLASH_URL + '")';
 renderLevelSelect();
 renderBoard();
 renderProjection();
 renderStatus();
+renderLiveStatus();
+if (isServedLocally) connectToApplication();
 refreshChampionsFromDataDragon();
 }
 </script>
 <script src="oeil.js" defer></script>
-<script src="dossier.js"></script>
 <script>
-// Onglet « Dossier » sur le bord droit : ramène à l'accueil pour établir ou modifier le profil.
-(function () {
-  const dossierTab = window.LPMDossier.createTab({ href: 'index.html#dossier' });
-  dossierTab.render(window.LPMDossier.readProfile());
-  dossierTab.show();
-})();
+// Dossier : la fiche s'ouvre par-dessus la draft (onglet à droite), sans changer de page ;
+// le grade choisi s'applique tout de suite aux statistiques.
+window.LPMDossier.mountSheet({
+  onSaved(profile) { window.LPmaxxing.setLevelFromDossier(profile.level); },
+});
 </script>
 </body>
 </html>

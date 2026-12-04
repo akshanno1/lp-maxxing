@@ -13,3 +13,7 @@ __pycache__/
 # Games brutes collectées par notebooks/1_collecte.ipynb (volumineuses)
 donnees/
 .ipynb_checkpoints/
+
+# Construction de l application (application/construire.py)
+build/
+dist/

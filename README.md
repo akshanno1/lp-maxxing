@@ -10,9 +10,11 @@ Une seule page HTML statique, rien à lancer pour l'utiliser. Objectif : +25 LP.
 ```
 index.html                          l'accueil : dossier du joueur (pseudo, grade, poste, région), puis accès à la draft
 draft.html                          l'interface de draft (HTML + CSS + JavaScript, un seul fichier)
-dossier.js                          grades, profil du joueur et onglet « Dossier », communs aux deux pages
+dossier.js                          dossier du joueur (fiche en surcouche, tampon, onglet), commun aux deux pages
 oeil.js, oeil.png                   l'œil du Ministère (rendu WebGL) et son image de secours
 logo.png, favicon.png               le logo et l'icône de l'onglet
+application/                        l'application Windows (LPmaxxing.exe) qui remplit la draft depuis le client
+.github/workflows/application.yml   construit LPmaxxing.exe sur Windows et le publie dans Releases
 scripts/telecharger_assets.py       télécharge la liste des champions, les icônes et le fond (Data Dragon)
 notebooks/1_collecte.ipynb          collecte des games classées de tous les niveaux (API Riot)
 notebooks/2_modele.ipynb            modèle par niveau, écrit data/modele.js
@@ -28,6 +30,42 @@ icons/, assets/, data/champions.js  générés par le script, pour l'usage hors 
   et le fond viennent de Data Dragon.
 - Hors ligne : lancer une fois par patch `python scripts/telecharger_assets.py` depuis la racine du projet,
   puis ouvrir `index.html`. Python 3.9 ou plus, aucune bibliothèque à installer.
+
+## Application Windows (LPmaxxing.exe)
+
+L'application sert l'accueil et la draft sur `http://127.0.0.1:52525`, les ouvre dans le navigateur, et remplit
+la draft toute seule pendant le champ select : camp, bans, picks dans l'ordre, postes de ton équipe, ta case
+(« Toi »). L'accueil affiche la phase du client (salon, recherche, partie trouvée) et bascule sur la draft au
+champ select. La fenêtre noire affiche l'état ; la fermer arrête l'application.
+
+- **Lecture seule.** Trois lectures (GET) sur l'API locale du client : `/lol-gameflow/v1/gameflow-phase`,
+  `/lol-champ-select/v1/session`, `/lol-game-data/assets/v1/champion-summary.json`. Aucune action n'est envoyée
+  (pas de ban, pas de pick, pas de message). Aucun identifiant de joueur n'est transmis aux pages.
+- **Trouver le client.** Port et mot de passe sont lus dans la ligne de commande de `LeagueClientUx`
+  (bibliothèque `psutil`), sinon dans le `lockfile` du dossier d'installation (détecté, `C:\Riot Games\League of Legends`
+  par défaut, ou variable d'environnement `LPMAXXING_DOSSIER_LOL`).
+- **Serveur local.** Écoute seulement sur 127.0.0.1, ne sert qu'une liste fermée de fichiers, refuse les requêtes
+  d'un autre site (en-tête `Host`). L'état arrive aux pages par un flux d'évènements (`/api/flux`).
+- **Modèle.** Au lancement, `data/modele.js` est téléchargé depuis le site (mis en cache dans
+  `%LOCALAPPDATA%\LPmaxxing`) ; sans internet, la version embarquée sert.
+- **Le dossier** de l'application est séparé de celui du site (le navigateur range les données par adresse).
+
+Fichiers : `application/lpmaxxing_app.py` (serveur et surveillance), `application/client_lol.py` (connexion et mise
+en forme de la session), `application/faux_client.py` (client simulé pour les tests), `application/construire.py`
+(construction de l'exe).
+
+**Tester sans le jeu** (n'importe quel système, Python 3.10+, `pip install psutil`) :
+
+```
+python application/faux_client.py --lockfile lockfile_test --rythme 2
+python application/lpmaxxing_app.py --lockfile lockfile_test
+```
+
+**Construire l'exe.** Automatique : pousser un tag de version (`git tag v1.0.0`, `git push origin v1.0.0`) lance
+`.github/workflows/application.yml` sur une machine Windows de GitHub, qui publie `LPmaxxing.exe` dans Releases.
+Le bouton de téléchargement de l'accueil pointe vers `releases/latest/download/LPmaxxing.exe`. À la main, sur Windows :
+`pip install -r application/requirements.txt` puis `python application/construire.py` (résultat : `dist/LPmaxxing.exe`).
+L'exe n'est pas signé : Windows SmartScreen affiche un avertissement au premier lancement.
 
 ## Déploiement sur GitHub Pages
 
