@@ -671,7 +671,7 @@ const modelScript = document.createElement('script');
 modelScript.src = 'data/modele.js';
 modelScript.onload = () => {
   const model = window.MODELE_DRAFT;
-  if (model && model.version === 2) {
+  if (model && (model.levels || model.scores)) {   // même test que la page de draft
     lampModel.className = 'lamp ok';
     valueModel.textContent = 'Entraîné' + (model.patch ? ' · patch ' + model.patch : '');
   }
