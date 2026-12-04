@@ -3,6 +3,7 @@
    Rien n'est dessiné à la main : un globe oculaire est éclairé pixel par pixel (sclère humide injectée de sang,
    iris fibreux sous une cornée bombée, reflet de fenêtre, ombre des paupières, cils, peau dans la pénombre).
    Usage : <div data-oeil style="width:160px"></div> puis <script src="oeil.js" defer></script>.
+   Options : data-pupille="noire" (par défaut rouge sang), data-iris="rouge" (par défaut gris glacé).
    Comportement : saccades vers le curseur, pupille qui se contracte et paupières qui s'écarquillent quand on
    s'approche, clignements irréguliers ; sans souris, l'œil finit par fixer le visiteur. */
 (function () {
@@ -31,6 +32,8 @@ uniform float uLower;
 uniform float uBlink;
 uniform float uBlood;
 uniform float uTime;
+uniform float uRedPupil;
+uniform float uRedIris;
 
 const float EYE_RADIUS = 1.32;
 const float IRIS_SIZE = 0.40;
@@ -211,9 +214,9 @@ void main() {
   vec3 fiberWarp = 0.35 * vec3(noise3(vec3(irisDirection * 3.0, fromPupil * 4.0)), noise3(vec3(irisDirection * 3.0 + 7.0, fromPupil * 4.0)), 0.0);
   float fibers = fbm3(vec3(irisDirection * 9.0, fromPupil * 2.2) + fiberWarp);
   float fineFibers = noise3(vec3(irisDirection * 34.0, fromPupil * 3.0));
-  vec3 irisCold = vec3(0.34, 0.42, 0.46);
-  vec3 irisColdDark = vec3(0.09, 0.13, 0.16);
-  vec3 irisAmber = vec3(0.30, 0.19, 0.08);
+  vec3 irisCold = mix(vec3(0.34, 0.42, 0.46), vec3(0.46, 0.03, 0.03), uRedIris);
+  vec3 irisColdDark = mix(vec3(0.09, 0.13, 0.16), vec3(0.11, 0.0, 0.01), uRedIris);
+  vec3 irisAmber = mix(vec3(0.30, 0.19, 0.08), vec3(0.36, 0.05, 0.03), uRedIris);
   vec3 irisColor = mix(irisCold, irisColdDark, smoothstep(-0.25, 0.3, fibers));
   irisColor *= 0.8 + 0.5 * fineFibers;
   float collarette = 0.20 + 0.09 * noise3(vec3(irisDirection * 6.0, 3.0));
@@ -266,6 +269,11 @@ void main() {
   float lashShadow = 1.0 - 0.4 * fadeOut(0.0, 0.08, distUpper) * (0.6 + 0.4 * noise3(vec3(uv.x * 55.0, 0.0, 1.0)));
   float cornerShadow = mix(0.30, 1.0, fadeOut(0.55, 1.0, abs(s)));
   eyeColor *= upperShadow * lowerShadow * lashShadow * cornerShadow;
+
+  // pupille rouge sang : le fond de l'œil luit à travers la pupille, avec la trame de la rétine
+  float retina = 0.7 + 0.45 * noise3(vec3(irisPoint * 45.0, 3.0)) + 0.25 * fadeOut(0.0, pupilEdge, irisRadial);
+  vec3 pupilGlow = mix(vec3(0.20, 0.0, 0.0), vec3(0.85, 0.03, 0.02), fadeOut(0.0, pupilEdge * 1.1, irisRadial)) * retina;
+  eyeColor += pupilGlow * pupil * limbus * uRedPupil * mix(0.35, 1.0, upperShadow);
 
   // reflets : film de larmes sur tout le globe, cornée bombée devant l'iris
   float corneaWeight = fadeOut(IRIS_SIZE, IRIS_SIZE * 1.15, lateral) * frontMask;
@@ -410,7 +418,7 @@ void main() {
     const positionLocation = gl.getAttribLocation(program, 'aPosition');
     gl.enableVertexAttribArray(positionLocation);
     gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
-    const uniformNames = ['uResolution', 'uGaze', 'uPupil', 'uUpper', 'uLower', 'uBlink', 'uBlood', 'uTime'];
+    const uniformNames = ['uResolution', 'uGaze', 'uPupil', 'uUpper', 'uLower', 'uBlink', 'uBlood', 'uTime', 'uRedPupil', 'uRedIris'];
     const uniforms = {};
     uniformNames.forEach(name => { uniforms[name] = gl.getUniformLocation(program, name); });
 
@@ -443,6 +451,8 @@ void main() {
       gl.uniform1f(uniforms.uLower, view.lower);
       gl.uniform1f(uniforms.uBlink, view.blink);
       gl.uniform1f(uniforms.uBlood, view.blood);
+      gl.uniform1f(uniforms.uRedPupil, mount.dataset.pupille === 'noire' ? 0 : 1);
+      gl.uniform1f(uniforms.uRedIris, mount.dataset.iris === 'rouge' ? 1 : 0);
       gl.uniform1f(uniforms.uTime, (timeMs || 0) / 1000);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
