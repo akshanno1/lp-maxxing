@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LPmaxxing</title>
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE ministère de la propagande de l'Elo : perdre des LP est une honte innommable ; la partie draft reste lisible
+   IDEA la sélection des champions vue comme un bureau du Parti : affiches, tampons, surveillance
+   PICTURE le logo (le dirigeant) en tête, un œil de surveillance qui suit la souris, fond noir/rouge à rayons d'affiche soviétique sur une splash de Swain désaturée
+   COLOUR noir #0b0505, rouge Parti #e3121b, rouge sang #8e0b10, crème affiche #f3e6d3 ; côtés bleu acier #4b8fd6 / rouge #e3121b
+   TYPE Anton pour les slogans, Oswald majuscule pour les noms et titres, Inter pour les labels
+   LAYOUT laptop: bans | blue picks | centre | red picks | bans; 720px: teams side by side, centre below; phone: stacked */
+:root{color-scheme:dark;--bg:#0b0505;--panel:rgba(16,7,7,.86);--panel-2:rgba(30,10,10,.94);--ink:#f3e6d3;--muted:#b19d93;--gold:#f3e6d3;--gold-dim:#6e1418;--blue:#4b8fd6;--red:#e3121b;--blood:#8e0b10;--line:rgba(227,18,27,.32);--cyan:#e3121b;--pink:#e3121b;--stonks:#ff3b3b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.scene{position:fixed;inset:0;z-index:-1;overflow:hidden;background:#0b0505}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.splash{position:absolute;inset:0;background-position:center;background-size:cover;background-repeat:no-repeat;filter:grayscale(1) contrast(1.25) brightness(.55);mix-blend-mode:luminosity;opacity:.35}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(142,11,16,.25),rgba(142,11,16,.25)),radial-gradient(ellipse at 50% 30%,rgba(11,5,5,.25),rgba(11,5,5,.94) 75%)}
+.wrap{max-width:1240px;margin:0 auto;padding:22px max(16px,3vw) 28px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:clamp(180px,26vw,300px);height:auto;flex:none;filter:drop-shadow(0 8px 24px rgba(227,18,27,.45))}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+h1{font:400 clamp(40px,6vw,62px)/1 Anton,Impact,sans-serif;margin:0;color:#fff;letter-spacing:.01em;text-shadow:-3px 0 var(--cyan),3px 0 var(--pink)}
+.sub{margin:0;max-width:30ch;font:400 clamp(18px,2vw,24px)/1.15 Anton,Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase;color:var(--ink)}
+.sub strong{color:var(--red);font-weight:400}
+.ticker{overflow:hidden;margin:0 0 22px;transform:rotate(-1deg);background:var(--red);color:var(--ink);border-block:3px solid #0b0505;outline:1px solid var(--red);box-shadow:0 10px 30px rgba(227,18,27,.3)}
+.ticker-track{display:flex;width:max-content;animation:defile 38s linear infinite}
+.ticker-track>span{padding:7px 0;font:400 19px/1.2 Anton,Impact,sans-serif;letter-spacing:.03em;white-space:nowrap}
+.ticker-track>span::after{content:"★";margin:0 18px;color:#0b0505}
+@keyframes defile{to{transform:translateX(-50%)}}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;background:var(--panel-2);border:1px solid var(--red);color:var(--ink);cursor:pointer;font:600 15px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.btn:hover{background:var(--red)}
+.btn:focus-visible,.pick-btn:focus-visible,.ban:focus-visible,.role:focus-visible,.link:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.board{display:grid;gap:14px;grid-template-columns:52px minmax(0,1fr) minmax(230px,270px) minmax(0,1fr) 52px;grid-template-areas:"bb bp c rp rb";align-items:start}
+.area-bb{grid-area:bb}.area-bp{grid-area:bp}.area-c{grid-area:c}.area-rp{grid-area:rp}.area-rb{grid-area:rb}
+.col-head{height:30px;display:flex;align-items:flex-end;margin:0 0 10px;font:700 20px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.col-head.blue{color:var(--blue)}
+.col-head.red{color:var(--red);justify-content:flex-end}
+.col-head.small{font:600 13px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.08em;color:var(--muted);justify-content:center}
+.stack{display:flex;flex-direction:column;gap:10px}
+.board.forecasting{--slot-h:128px}
+.ban-row{height:var(--slot-h,84px);display:grid;place-items:center}
+.ban{position:relative;width:52px;height:52px;padding:0;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);cursor:pointer;overflow:hidden}
+.ban.blue{border-bottom:2px solid var(--blue)}
+.ban.red{border-bottom:2px solid var(--red)}
+.ban.waiting{border-color:rgba(243,230,211,.55)}
+.ban:hover{background:var(--panel-2)}
+.ban .ico{width:100%;height:100%;border:0;filter:grayscale(1) brightness(.55)}
+.ban.filled::after{content:"BANNI";position:absolute;left:50%;top:50%;padding:1px 3px;font:400 11px/1 Anton,Impact,sans-serif;letter-spacing:.05em;color:var(--red);border:2px solid var(--red);background:rgba(11,5,5,.55);transform:translate(-50%,-50%) rotate(-18deg)}
+.slot{position:relative;height:var(--slot-h,84px);border:1px solid var(--line);border-left:3px solid var(--blue);background:linear-gradient(90deg,rgba(75,143,214,.16),var(--panel) 62%)}
+.slot.red{border-left:1px solid var(--line);border-right:3px solid var(--red);background:linear-gradient(270deg,rgba(227,18,27,.2),var(--panel) 62%)}
+.slot.is-next{border-color:var(--red);animation:glow 2.4s ease-in-out infinite}
+.slot.is-next::after{content:"À TOI, CAMARADE. NE DÉÇOIS PAS LE PARTI.";position:absolute;right:12px;bottom:-10px;z-index:2;padding:1px 7px;font:400 13px/1.3 Anton,Impact,sans-serif;letter-spacing:.04em;background:var(--red);color:var(--ink);border:1px solid #0b0505;transform:rotate(-2deg);pointer-events:none}
+.slot.is-next.red::after{right:auto;left:12px;transform:rotate(2deg)}
+.board.forecasting .slot.is-next::after{bottom:auto;top:-11px}
+.lockin{height:14px;background:rgba(11,5,5,.85);border:1px solid var(--line);overflow:hidden}
+.lockin span{display:block;height:100%;width:0;background:repeating-linear-gradient(-45deg,var(--red) 0 8px,var(--blood) 8px 16px);transition:width .4s ease}
+.lockin-text{font:400 20px/1.15 Anton,Impact,sans-serif;margin:8px 0 0;color:var(--ink);letter-spacing:.03em;text-transform:uppercase}
+.slot.is-next.blue{border-left-color:var(--blue)}
+.slot.is-next.red{border-right-color:var(--red)}
+@keyframes glow{0%,100%{box-shadow:0 0 8px rgba(227,18,27,.25)}50%{box-shadow:0 0 28px rgba(227,18,27,.6)}}
+.pick-btn{display:flex;align-items:center;gap:12px;width:100%;height:84px;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer}
+.slot.red .pick-btn{flex-direction:row-reverse;text-align:right}
+.pick-btn:hover{background:rgba(227,18,27,.08)}
+.ico{position:relative;flex:none;display:block;width:60px;height:60px;border:1px solid var(--gold-dim);background:#140707;overflow:hidden}
+.ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ico.empty svg{width:100%;height:100%}
+.mono{position:absolute;inset:0;display:grid;place-items:center;font:700 20px/1 Oswald,"Arial Narrow",sans-serif;background:hsl(var(--h) 32% 19%);color:hsl(var(--h) 65% 78%)}
+.ico.sm{width:34px;height:34px}
+.ico.sm .mono{font-size:13px}
+.ico.xs{width:100%;height:100%;border:0}
+.ico.xs .mono{font-size:12px}
+.txt{display:flex;flex-direction:column;gap:4px;flex:1}
+.order{font-size:13px;color:var(--muted)}
+.name{font:600 19px/1.15 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name.empty{font:500 15px/1.2 Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--muted)}
+.role{position:absolute;top:8px;right:10px;height:28px;padding:0 22px 0 8px;font-size:13px;background:rgba(11,5,5,.8) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23e3121b'/%3E%3C/svg%3E") no-repeat right 8px center;border:1px solid var(--line);color:var(--gold);appearance:none;cursor:pointer}
+.slot.red .role{right:auto;left:10px}
+.role option{background:#140707;color:var(--ink)}
+.centre{display:flex;flex-direction:column;gap:12px;padding-top:40px}
+.panel{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--red);padding:14px 16px}
+.label{font:600 13px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--red);margin:0 0 6px}
+.plan-text{font:600 16px/1.3 Oswald,"Arial Narrow",sans-serif;letter-spacing:.03em;text-transform:uppercase;margin:0;color:var(--ink)}
+.plan-text .blue{color:var(--blue)}.plan-text .red{color:var(--red)}.plan-text small{color:var(--muted);font-size:13px;letter-spacing:0;text-transform:none;white-space:nowrap}
+.role.auto{color:var(--muted);font-style:italic}
+.next{font:700 26px/1.1 Oswald,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.03em;margin:0 0 4px}
+.next .blue{color:var(--blue)}.next .red{color:var(--red)}.next .muted{color:var(--muted);font-size:18px}
+.hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+.strip{display:flex;flex-wrap:wrap;gap:8px 10px}
+.grp{display:flex;gap:3px}
+.chip{position:relative;width:28px;height:28px;display:grid;place-items:center;font-size:13px;font-weight:600;background:rgba(11,5,5,.75);overflow:hidden}
+.chip.blue{border:1px solid var(--blue);color:var(--blue)}
+.chip.red{border:1px solid var(--red);color:var(--red)}
+.chip.current{outline:2px solid var(--ink);outline-offset:1px}
+.winbar{display:flex;height:32px;border:1px solid var(--line);font-size:13px;font-weight:600}
+.winbar span{display:flex;align-items:center;padding:0 10px;white-space:nowrap}
+.wb-blue{background:linear-gradient(90deg,#1d3f66,#4b8fd6)}
+.wb-red{justify-content:flex-end;background:linear-gradient(90deg,#e3121b,#8e0b10)}
+.note{color:var(--muted);font-size:13px;margin:8px 0 0}
+.sample{color:var(--ink);font-size:13px;margin:0}
+.status{color:var(--muted);font-size:13px;margin:0}
+.picker{position:fixed;z-index:20;display:flex;flex-direction:column;background:#120606;border:1px solid var(--red);box-shadow:0 18px 44px rgba(0,0,0,.65)}
+.picker[hidden]{display:none}
+.picker input{margin:10px;min-height:44px;padding:0 12px;font-size:16px;background:#0b0505;border:1px solid var(--line);color:var(--ink)}
+.picker input:focus{outline:2px solid var(--red);outline-offset:0}
+.picker ul{list-style:none;margin:0;padding:0 6px 6px;overflow-y:auto;flex:1;scrollbar-color:var(--gold-dim) transparent;scrollbar-width:thin}
+.opt{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 8px;cursor:pointer}
+.opt.active{background:rgba(227,18,27,.22)}
+.opt.selected .opt-name{color:var(--red)}
+.opt[aria-disabled=true]{opacity:.4;cursor:not-allowed}
+.opt-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:13px;color:var(--muted);white-space:nowrap}
+.empty-list{padding:14px 8px;color:var(--muted)}
+.picker-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 12px 8px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.link{min-height:36px;padding:0;background:none;border:0;color:var(--red);font-weight:600;cursor:pointer}
+@media (max-width:999px){
+.board{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 52px;grid-template-areas:"bb bp rp rb" "c c c c"}
+.centre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:0}
+.centre .status,.centre .sample{grid-column:1/-1}
+}
+@media (max-width:600px){
+.board{grid-template-columns:minmax(0,1fr);grid-template-areas:"bp" "bb" "rp" "rb" "c";gap:10px}
+.area-bb .stack,.area-rb .stack{flex-direction:row;justify-content:space-between;gap:6px}
+.ban-row{height:auto}
+.col-head.small{justify-content:flex-start}
+.area-rp{margin-top:14px}
+.centre{display:flex;margin-top:14px}
+}
+@media (prefers-reduced-motion:reduce){.slot.is-next{animation:none;box-shadow:0 0 18px rgba(227,18,27,.5)}.ticker-track{animation:none}.lockin span{transition:none}}
+
+/* Effets : surveillance, œil, censure, rayons, tampon, alerte, verdict */
+#rays{transform-box:view-box;transform-origin:500px 180px;animation:spin 240s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.crt{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+.crt::before{content:"";position:absolute;inset:-60px;opacity:.08;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain .5s steps(4) infinite}
+.crt::after{content:"";position:absolute;left:0;right:0;top:-30%;height:30%;background:linear-gradient(transparent,rgba(227,18,27,.06) 50%,transparent);animation:sweep 8s linear infinite}
+@keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-30px,20px)}50%{transform:translate(20px,-30px)}75%{transform:translate(-20px,-10px)}100%{transform:translate(0,0)}}
+@keyframes sweep{to{top:100%}}
+.censor{position:relative;display:inline-block}
+.censor::after{content:"";position:absolute;left:-3px;right:-3px;top:14%;bottom:14%;background:#0b0505;transform:scaleX(0);transform-origin:left;animation:censure 9s infinite;animation-delay:inherit}
+.fix{display:inline-block;margin-left:.35em;padding:0 5px;background:var(--ink);color:#0b0505;transform:rotate(-2deg);opacity:0;animation:correction 9s infinite;animation-delay:inherit}
+@keyframes censure{0%,28%{transform:scaleX(0)}36%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes correction{0%,40%{opacity:0;transform:translateY(-8px) rotate(-2deg)}46%,92%{opacity:1;transform:rotate(-2deg)}100%{opacity:0}}
+.stamp{position:absolute;left:50%;top:50%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;width:max-content;max-width:94%;padding:4px 12px 5px;border:3px solid var(--red);background:rgba(11,5,5,.88);color:var(--red);text-align:center;pointer-events:none;transform:translate(-50%,-50%) rotate(-6deg);animation:stamp-in .22s cubic-bezier(.2,1.6,.4,1) both,stamp-out .5s ease-in 3.7s forwards}
+.stamp strong{font:400 24px/1 Anton,Impact,sans-serif;letter-spacing:.06em}
+.stamp small{font:600 11px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+@keyframes stamp-in{from{opacity:0;transform:translate(-50%,-50%) rotate(-6deg) scale(2.4)}to{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}}
+@keyframes stamp-out{to{opacity:0}}
+.slot.shake{animation:shake .32s linear}
+@keyframes shake{20%{transform:translate(-5px,2px)}40%{transform:translate(5px,-2px)}60%{transform:translate(-3px,1px)}80%{transform:translate(3px,0)}}
+.camp{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.camp-btn{min-height:32px;padding:0 12px;background:rgba(11,5,5,.75);border:1px solid var(--line);color:var(--muted);cursor:pointer;font:600 13px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.camp-btn.blue[aria-pressed=true]{border-color:var(--blue);color:#fff;background:#1d3f66}
+.camp-btn.red[aria-pressed=true]{border-color:var(--red);color:#fff;background:var(--blood)}
+.camp-btn:focus-visible,.verdict button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.winbar span{overflow:hidden;transition:width .4s ease}
+.alert-frame{position:fixed;inset:0;z-index:35;pointer-events:none;display:none;box-shadow:inset 0 0 0 4px var(--red),inset 0 0 140px rgba(227,18,27,.6);animation:alarm 1.1s ease-in-out infinite}
+body.alert-lp .alert-frame{display:block}
+.alert-banner{position:fixed;left:50%;bottom:18px;z-index:36;transform:translateX(-50%);padding:8px 18px;background:var(--red);color:var(--ink);border:2px solid #0b0505;outline:1px solid var(--red);font:400 clamp(16px,2.4vw,22px)/1.1 Anton,Impact,sans-serif;letter-spacing:.05em;white-space:nowrap;box-shadow:0 10px 40px rgba(227,18,27,.6);animation:alarm 1.1s ease-in-out infinite}
+.alert-banner[hidden]{display:none}
+@keyframes alarm{0%,100%{opacity:1}50%{opacity:.45}}
+.verdict{position:fixed;inset:0;z-index:38;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at center,rgba(90,10,14,.92),rgba(11,5,5,.97) 70%)}
+.verdict[hidden]{display:none}
+.verdict-box{max-width:820px;text-align:center;animation:verdict-in .35s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes verdict-in{from{opacity:0;transform:scale(1.8)}to{opacity:1;transform:scale(1)}}
+.verdict-kicker{margin:0 0 10px;font:600 15px/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.verdict-title{margin:0;padding:10px 18px;display:inline-block;border:5px solid currentColor;font:400 clamp(34px,7vw,72px)/1 Anton,Impact,sans-serif;letter-spacing:.03em;transform:rotate(-3deg)}
+.verdict.approved .verdict-title{color:var(--ink)}
+.verdict.suspect .verdict-title{color:var(--red)}
+.verdict-text{margin:22px auto 6px;max-width:52ch;font-size:17px}
+.verdict-odds{margin:0 0 22px;font:400 22px/1.2 Anton,Impact,sans-serif;letter-spacing:.04em;color:var(--red)}
+.verdict button{min-height:48px;padding:0 26px;background:var(--red);border:2px solid #0b0505;outline:1px solid var(--red);color:var(--ink);cursor:pointer;font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.06em}
+@media (prefers-reduced-motion:reduce){
+.fc-strip.changed{animation:none}
+#rays,.crt::before,.crt::after,.alert-frame,.alert-banner,.slot.shake{animation:none}
+.censor::after{animation:none;transform:scaleX(1)}
+.fix{animation:none;opacity:1}
+.stamp{animation:stamp-out .3s ease-in 2.6s forwards}
+.verdict-box{animation:none}
+}
+
+/* Prévision du régime, affichée dans les slots */
+.fc-strip{position:absolute;left:0;right:0;bottom:0;height:44px;padding:0 12px;display:flex;align-items:center;gap:8px;border-top:1px dashed var(--line);background:rgba(11,5,5,.5)}
+.slot.red .fc-strip{flex-direction:row-reverse}
+.fc-label{flex:none;font:700 12px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--red)}
+.fc-icons{display:flex;gap:4px}
+.slot.red .fc-icons{flex-direction:row-reverse}
+.fc-icons .ico{width:30px;height:30px}
+.fc-icons>span:first-child .ico{border-color:var(--ink)}
+.fc-icons .mono{font-size:11px}
+.fc-icons>span{position:relative;display:block}
+.fc-bonus{position:absolute;right:-2px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--red);border:1px solid var(--ink)}
+.fc-strip.changed{animation:fc-pulse 1.4s ease-out}
+.fc-strip.changed .fc-label{color:var(--ink);background:var(--red);padding:2px 5px}
+@keyframes fc-pulse{0%{background:rgba(227,18,27,.7)}100%{background:rgba(11,5,5,.5)}}
+.fc-why{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.slot.red .fc-why{text-align:right}
+.fc-strip.enemy .fc-label{color:var(--muted)}
+.fc-strip.enemy .fc-icons>span:first-child .ico{border-color:var(--red)}
+.fc-result{min-width:0;display:flex;align-items:center;gap:8px;font:600 13px/1.15 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.slot.red .fc-result{flex-direction:row-reverse;text-align:right}
+.fc-result strong{flex:none;padding:2px 7px;font:400 14px/1.1 Anton,Impact,sans-serif;letter-spacing:.05em}
+.fc-result.ok strong{background:var(--ink);color:#0b0505}
+.fc-result.ko strong{background:var(--blood);color:var(--ink)}
+.fc-result span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.level-row{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.level-row>span{white-space:nowrap}
+.level-select{flex:1;min-width:0;min-height:32px;padding:0 28px 0 10px;background:rgba(11,5,5,.8) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23e3121b'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--line);color:var(--ink);appearance:none;cursor:pointer;font:600 14px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.03em}
+.level-select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.level-select:disabled{opacity:.55;cursor:not-allowed}
+.level-select option{background:#140707;color:var(--ink);text-transform:none}
+.alarm{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:20px;cursor:pointer;background:radial-gradient(ellipse at center,rgba(227,18,27,.92),rgba(90,6,10,.97) 75%);animation:alarm-flash .7s steps(2,jump-none) infinite}
+.alarm[hidden]{display:none}
+.alarm::before,.alarm::after{content:"";position:absolute;left:0;right:0;height:46px;background:repeating-linear-gradient(-45deg,#0b0505 0 22px,var(--red) 22px 44px)}
+.alarm::before{top:0}.alarm::after{bottom:0}
+.alarm-box{text-align:center;max-width:900px;animation:alarm-shake .4s linear infinite}
+.alarm-kicker{margin:0 0 8px;font:700 clamp(15px,2.4vw,22px)/1.2 Oswald,"Arial Narrow",sans-serif;letter-spacing:.3em;text-transform:uppercase;color:var(--ink)}
+.alarm-title{margin:0;font:400 clamp(44px,10vw,120px)/.95 Anton,Impact,sans-serif;letter-spacing:.02em;color:var(--ink);text-shadow:0 6px 0 #0b0505}
+.alarm-sub{margin:18px 0 0;display:inline-block;padding:6px 18px;background:#0b0505;color:var(--ink);font:400 clamp(20px,3.6vw,38px)/1.15 Anton,Impact,sans-serif;letter-spacing:.05em;transform:rotate(-1.5deg)}
+.alarm-hint{margin:22px 0 0;font-size:14px;color:var(--ink);opacity:.85}
+@keyframes alarm-flash{0%{filter:brightness(1)}100%{filter:brightness(.62)}}
+@keyframes alarm-shake{25%{transform:translate(-3px,1px)}75%{transform:translate(3px,-1px)}}
+.stamp.approved{border-color:var(--ink);color:var(--ink);background:rgba(11,5,5,.92)}
+.stamp.approved small{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.alarm,.alarm-box{animation:none}}
+.legal{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.5}
+.legal p{margin:0 0 4px}
+</style>
+</head>
+<body>
+<div class="scene" aria-hidden="true">
+  <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="glow" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#5a0a0e"/><stop offset=".55" stop-color="#1c0606"/><stop offset="1" stop-color="#0b0505"/></radialGradient>
+    </defs>
+    <rect width="1000" height="1000" fill="url(#glow)"/>
+    <g id="rays" fill="#e3121b" opacity=".09"></g>
+  </svg>
+  <div class="splash"></div>
+  <div class="shade"></div>
+</div>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <img class="logo" src="logo.png" alt="">
+      <div>
+        <h1 class="sr-only">LPmaxxing</h1>
+        <p class="sub">Objectif : <strong>+25 LP</strong>. Toute autre issue sera effacée des archives.</p>
+      </div>
+    </div>
+    <div class="actions">
+<div data-oeil class="eye-mount" style="width:clamp(110px,14vw,150px)"></div>
+      <button class="btn" id="new-draft" type="button">Nouvelle draft</button>
+      <button class="btn" id="load-example" type="button">Exemple</button>
+    </div>
+  </header>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
+
+  <main class="board" id="board">
+    <section class="area-bb" aria-label="Bans équipe bleue">
+      <h2 class="col-head small">Bans</h2>
+      <div class="stack" id="bans-blue"></div>
+    </section>
+    <section class="area-bp" aria-label="Picks équipe bleue">
+      <h2 class="col-head blue">Équipe bleue</h2>
+      <div class="stack" id="picks-blue"></div>
+    </section>
+    <aside class="area-c centre">
+      <div class="panel">
+        <p class="label">Ordre du Parti</p>
+        <p class="next" id="next-action"></p>
+        <p class="hint" id="next-hint"></p>
+        <div class="strip" id="order-strip" aria-label="Ordre des picks"></div>
+      </div>
+      <div class="panel">
+        <p class="label">Indice de loyauté</p>
+        <div class="lockin"><span id="lockin-fill"></span></div>
+        <p class="lockin-text" id="lockin-text"></p>
+        <p class="note" id="lockin-note"></p>
+      </div>
+      <div class="panel">
+        <p class="label">Projection officielle du Ministère</p>
+        <div class="camp" role="group" aria-label="Ton camp"><span>Ton camp</span><button type="button" class="camp-btn blue" data-camp="blue" aria-pressed="true">Bleu</button><button type="button" class="camp-btn red" data-camp="red" aria-pressed="false">Rouge</button></div>
+        <label class="level-row"><span>Ton niveau</span><select class="level-select" id="level-select"></select></label>
+        <div class="winbar"><span class="wb-blue" id="wb-blue" style="width:50%">Bleu 50 %</span><span class="wb-red" id="wb-red" style="width:50%">50 % Rouge</span></div>
+        <p class="note" id="model-note">Modèle pas encore branché. Le Ministère annonce déjà 100 % de victoire. Toute contestation sera notée.</p>
+      </div>
+      <div class="panel" id="plan-panel" hidden>
+        <p class="label">Plan de jeu</p>
+        <p class="plan-text" id="plan-text"></p>
+        <p class="note" id="plan-note"></p>
+      </div>
+      <p class="note" id="forecast-demo" hidden>Prévision de démonstration : le modèle n'est pas encore entraîné sur les games high elo (voir README).</p>
+      <p class="sample" id="sample-note">Draft d'exemple. « Nouvelle draft » pour servir le Parti pour de vrai.</p>
+      <p class="status" id="status">Chargement de la liste des champions…</p>
+    </aside>
+    <section class="area-rp" aria-label="Picks équipe rouge">
+      <h2 class="col-head red">Équipe rouge</h2>
+      <div class="stack" id="picks-red"></div>
+    </section>
+    <section class="area-rb" aria-label="Bans équipe rouge">
+      <h2 class="col-head small">Bans</h2>
+      <div class="stack" id="bans-red"></div>
+    </section>
+  </main>
+  <footer class="legal">
+    <p>LPmaxxing n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de personne impliquée officiellement dans la production ou la gestion des propriétés de Riot Games.</p>
+    <p lang="en">LPmaxxing isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc.</p>
+  </footer>
+</div>
+
+<div class="picker" id="picker" role="dialog" aria-label="Choisir un champion" hidden>
+  <input id="picker-search" type="search" placeholder="Quel champion servira le Parti ?" autocomplete="off" spellcheck="false" aria-controls="picker-list" aria-autocomplete="list">
+  <ul id="picker-list" role="listbox"></ul>
+  <div class="picker-foot"><button class="link" id="picker-clear" type="button">Vider ce slot</button><span id="picker-count"></span></div>
+</div>
+
+<div class="alarm" id="alarm" role="alert" hidden>
+  <div class="alarm-box">
+    <p class="alarm-kicker">Alerte du Ministère de l'Elo</p>
+    <h2 class="alarm-title">PRÉVISION EFFECTUÉE</h2>
+    <p class="alarm-sub">FAITES HONNEUR AU RÉGIME</p>
+    <p class="alarm-hint">Clique pour consulter la prévision</p>
+  </div>
+</div>
+<div class="crt" aria-hidden="true"></div>
+<div class="alert-frame" aria-hidden="true"></div>
+<div class="alert-banner" id="alert-banner" role="alert" hidden>ALERTE : RISQUE DE PERTE DE LP</div>
+<div class="verdict" id="verdict" role="dialog" aria-modal="true" aria-labelledby="verdict-title" hidden>
+  <div class="verdict-box">
+    <p class="verdict-kicker">Décision du Ministère de l'Elo</p>
+    <h2 class="verdict-title" id="verdict-title"></h2>
+    <p class="verdict-text" id="verdict-text"></p>
+    <p class="verdict-odds" id="verdict-odds"></p>
+    <button type="button" id="verdict-close">Compris, camarade</button>
+  </div>
+</div>
+<p class="sr-only" id="announce" aria-live="polite"></p>
+
+<!-- Généré par scripts/telecharger_assets.py. S'il manque, la page utilise sa liste intégrée. -->
+<script src="data/champions.js"></script>
+<!-- Optionnel : modèle entraîné (window.MODELE_DRAFT). S'il manque, une prévision de démonstration est utilisée. -->
+<script src="data/modele.js"></script>
+<script>
+{
+const DDRAGON = 'https://ddragon.leagueoflegends.com';
+const LOCAL_ICONS_FOLDER = 'icons/';
+const LOCAL_BACKGROUND_URL = 'assets/fond.jpg';
+const BACKGROUND_SPLASH_URL = DDRAGON + '/cdn/img/champion/splash/Swain_0.jpg';
+const STORAGE_KEY = 'lpmaxxing-draft-v1';
+const ROLES = ['Top', 'Jungle', 'Mid', 'ADC', 'Support'];
+const SIDES = ['blue', 'red'];
+const SIDE_LABEL = { blue: 'Bleu', red: 'Rouge' };
+const PICK_ORDER = [['blue',0],['red',0],['red',1],['blue',1],['blue',2],['red',2],['red',3],['blue',3],['blue',4],['red',4]];
+const PICK_GROUPS = [[0],[1,2],[3,4],[5,6],[7,8],[9]];
+const FALLBACK_CHAMPIONS = "Aatrox,Ahri,Akali,Akshan,Alistar,Ambessa,Amumu,Anivia,Annie,Aphelios,Ashe,AurelionSol:Aurelion Sol,Aurora,Azir,Bard,Belveth:Bel'Veth,Blitzcrank,Brand,Braum,Briar,Caitlyn,Camille,Cassiopeia,Chogath:Cho'Gath,Corki,Darius,Diana,DrMundo:Dr. Mundo,Draven,Ekko,Elise,Evelynn,Ezreal,Fiddlesticks,Fiora,Fizz,Galio,Gangplank,Garen,Gnar,Gragas,Graves,Gwen,Hecarim,Heimerdinger,Hwei,Illaoi,Irelia,Ivern,Janna,JarvanIV:Jarvan IV,Jax,Jayce,Jhin,Jinx,Kaisa:Kai'Sa,Kalista,Karma,Karthus,Kassadin,Katarina,Kayle,Kayn,Kennen,Khazix:Kha'Zix,Kindred,Kled,KogMaw:Kog'Maw,KSante:K'Sante,Leblanc:LeBlanc,LeeSin:Lee Sin,Leona,Lillia,Lissandra,Lucian,Lulu,Lux,Malphite,Malzahar,Maokai,MasterYi:Maître Yi,Mel,Milio,MissFortune:Miss Fortune,MonkeyKing:Wukong,Mordekaiser,Morgana,Naafiri,Nami,Nasus,Nautilus,Neeko,Nidalee,Nilah,Nocturne,Nunu:Nunu et Willump,Olaf,Orianna,Ornn,Pantheon,Poppy,Pyke,Qiyana,Quinn,Rakan,Rammus,RekSai:Rek'Sai,Rell,Renata:Renata Glasc,Renekton,Rengar,Riven,Rumble,Ryze,Samira,Sejuani,Senna,Seraphine,Sett,Shaco,Shen,Shyvana,Singed,Sion,Sivir,Skarner,Smolder,Sona,Soraka,Swain,Sylas,Syndra,TahmKench:Tahm Kench,Taliyah,Talon,Taric,Teemo,Thresh,Tristana,Trundle,Tryndamere,TwistedFate:Twisted Fate,Twitch,Udyr,Urgot,Varus,Vayne,Veigar,Velkoz:Vel'Koz,Vex,Vi,Viego,Viktor,Vladimir,Volibear,Warwick,Xayah,Xerath,XinZhao:Xin Zhao,Yasuo,Yone,Yorick,Yunara,Yuumi,Zaahen,Zac,Zed,Zeri,Ziggs,Zilean,Zoe,Zyra";
+const EMPTY_PICK_SVG = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 9 48 19.5v21L30 51 12 40.5v-21z" fill="none" stroke="#e3121b" stroke-width="1.5"/><path d="M30 23v14M23 30h14" stroke="#b19d93" stroke-width="1.5"/></svg>';
+const EMPTY_BAN_SVG = '<svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><circle cx="13" cy="13" r="9" fill="none" stroke="#b19d93" stroke-width="1.8"/><path d="M6.6 19.4 19.4 6.6" stroke="#b19d93" stroke-width="1.8"/></svg>';
+
+function normalize(text) {
+  return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+}
+function buildChampion(championId, championName) {
+  return { id: championId, name: championName, search: normalize(championName + ' ' + championId) };
+}
+function sortChampions(championList) {
+  return championList.sort((first, second) => first.name.localeCompare(second.name, 'fr'));
+}
+function parseFallbackChampions(text) {
+  return sortChampions(text.split(',').map(entry => {
+    const parts = entry.split(':');
+    return buildChampion(parts[0].trim(), (parts[1] || parts[0]).trim());
+  }));
+}
+
+const localChampionData = window.CHAMPIONS_DATA;
+const hasLocalChampionData = Boolean(localChampionData && Array.isArray(localChampionData.champions) && localChampionData.champions.length > 100);
+let ddragonVersion = hasLocalChampionData ? String(localChampionData.version) : '15.1.1';
+let champions = hasLocalChampionData
+  ? sortChampions(localChampionData.champions.map(champion => buildChampion(String(champion.id), String(champion.name))))
+  : parseFallbackChampions(FALLBACK_CHAMPIONS);
+let championsById = new Map(champions.map(champion => [champion.id, champion]));
+let championListSource = hasLocalChampionData ? 'local' : 'loading';
+
+function championName(championId) {
+  const champion = championsById.get(championId);
+  return champion ? champion.name : championId;
+}
+function hashHue(text) {
+  let hue = 0;
+  for (const character of text) hue = (hue * 31 + character.charCodeAt(0)) % 360;
+  return hue;
+}
+function initials(name) {
+  const letters = name.replace(/[^A-Za-zÀ-ÿ]/g, '');
+  return letters.charAt(0).toUpperCase() + letters.charAt(1).toLowerCase();
+}
+function iconMarkup(championId, sizeClass) {
+  if (!championId) return '<span class="ico empty">' + EMPTY_PICK_SVG + '</span>';
+  const localIconUrl = LOCAL_ICONS_FOLDER + championId + '.png';
+  const ddragonIconUrl = DDRAGON + '/cdn/' + ddragonVersion + '/img/champion/' + championId + '.png';
+  return '<span class="ico ' + (sizeClass || '') + '"><span class="mono" style="--h:' + hashHue(championId) + '">' + escapeHtml(initials(championName(championId))) + '</span><img src="' + escapeHtml(localIconUrl) + '" data-fallback="' + escapeHtml(ddragonIconUrl) + '" alt="" loading="lazy" decoding="async"></span>';
+}
+// Icône locale d'abord, puis Data Dragon, puis les initiales si aucune image ne charge.
+function handleIconError(image) {
+  const fallbackUrl = image.dataset.fallback;
+  if (fallbackUrl) {
+    image.removeAttribute('data-fallback');
+    image.src = fallbackUrl;
+  } else {
+    image.remove();
+  }
+}
+function bindIconFallbacks(root) {
+  root.querySelectorAll('.ico img').forEach(image => {
+    if (image.dataset.bound) return;
+    image.dataset.bound = '1';
+    image.addEventListener('error', () => handleIconError(image));
+  });
+}
+
+const CAMP_STORAGE_KEY = 'lpmaxxing-camp-v1';
+function storedCamp() {
+  try { return localStorage.getItem(CAMP_STORAGE_KEY) === 'red' ? 'red' : 'blue'; } catch (error) { return 'blue'; }
+}
+// Rôles : choisis à la main dans ton camp (tu vois les postes de tes alliés), « Auto » (null) en face.
+function emptyDraft() {
+  const camp = storedCamp();
+  const draft = {
+    bans: { blue: Array(5).fill(null), red: Array(5).fill(null) },
+    picks: { blue: Array(5).fill(null), red: Array(5).fill(null) },
+    roles: { blue: Array(5).fill(null), red: Array(5).fill(null) }
+  };
+  draft.roles[camp] = ROLES.slice();
+  return draft;
+}
+function exampleDraft() {
+  const draft = emptyDraft();
+  const camp = storedCamp();
+  draft.bans.blue = ['Zed', 'Yasuo', 'MasterYi', 'Darius', 'Teemo'];
+  draft.bans.red = ['Morgana', 'Blitzcrank', 'Shaco', 'Yone', 'Pyke'];
+  draft.roles[camp] = camp === 'blue' ? ['Mid', 'Jungle', 'Top', 'Support', 'ADC'] : ['Jungle', 'ADC', 'Top', 'Mid', 'Support'];
+  draft.picks.blue[0] = 'Ahri';
+  draft.picks.red[0] = 'LeeSin';
+  draft.picks.red[1] = 'Jinx';
+  return draft;
+}
+const DRAFT_FORMAT = 2;
+function saveDraft() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ draft: draftState, isExample: isExampleDraft, format: DRAFT_FORMAT })); } catch (error) {}
+}
+function readSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved || !saved.draft) return null;
+    const draft = saved.draft;
+    const isValid = SIDES.every(side => ['bans', 'picks', 'roles'].every(key => draft[key] && Array.isArray(draft[key][side]) && draft[key][side].length === 5));
+    if (!isValid) return null;
+    // Ancien format : tous les rôles étaient fixés ; ceux d'en face passent en « Auto ».
+    if (saved.format !== DRAFT_FORMAT) draft.roles[storedCamp() === 'blue' ? 'red' : 'blue'] = Array(5).fill(null);
+    SIDES.forEach(side => { draft.roles[side] = draft.roles[side].map(role => (ROLES.includes(role) ? role : null)); });
+    return saved;
+  } catch (error) { return null; }
+}
+
+const savedDraft = readSaved();
+let draftState = savedDraft ? savedDraft.draft : exampleDraft();
+let isExampleDraft = savedDraft ? Boolean(savedDraft.isExample) : true;
+
+function pickNumber(side, index) {
+  return PICK_ORDER.findIndex(([orderSide, orderIndex]) => orderSide === side && orderIndex === index) + 1;
+}
+function computeNextAction() {
+  const bansFilled = SIDES.reduce((total, side) => total + draftState.bans[side].filter(Boolean).length, 0);
+  const picksFilled = SIDES.reduce((total, side) => total + draftState.picks[side].filter(Boolean).length, 0);
+  if (bansFilled < 10 && picksFilled === 0) return { phase: 'bans', bansFilled, picksFilled };
+  for (let orderPosition = 0; orderPosition < PICK_ORDER.length; orderPosition++) {
+    const [side, index] = PICK_ORDER[orderPosition];
+    if (!draftState.picks[side][index]) return { phase: 'pick', side, index, number: orderPosition + 1, bansFilled, picksFilled };
+  }
+  return { phase: 'done', bansFilled, picksFilled };
+}
+
+const boardElement = document.getElementById('board');
+let forecastActive = false;
+const lastForecastSignatures = {};
+
+// Raisons d'un pick adverse prévu, de la plus forte à la plus faible.
+function enemyReasons(entry, side, index) {
+  const reasons = [];
+  const bannedId = draftState.bans[side][index];
+  if (entry.counterValue >= 0.004) reasons.push([entry.counterValue, 'counter tes picks ' + formatPoints(entry.counterValue)]);
+  if (entry.teamValue >= 0.004) reasons.push([entry.teamValue, 'complète leur compo ' + formatPoints(entry.teamValue)]);
+  if (entry.banValue >= 0.003 && bannedId) reasons.push([entry.banValue, 'leur ban de ' + championName(bannedId) + ' le protège']);
+  reasons.sort((first, second) => second[0] - first[0]);
+  const texts = reasons.map(reason => reason[1]);
+  texts.push(hasTrainedModel()
+    ? 'joué par ' + formatPercent(entry.popularity) + ' des ' + entry.role + ' à ton niveau'
+    : 'populaire en ' + entry.role);
+  return texts;
+}
+function forecastMarkup(side, index, championId) {
+  if (!forecastActive) return '';
+  const isUserSide = side === userSide;
+  if (championId) {
+    let approved, detail;
+    if (isUserSide) {
+      const evaluation = evaluatePick(side, index);
+      approved = evaluation.approved;
+      detail = approved ? 'conforme à la prévision' : 'attendu : ' + evaluation.recommended.slice(0, 3).map(championName).join(', ');
+    } else {
+      const evaluation = evaluateEnemyPick(side, index);
+      approved = evaluation.approved;
+      detail = approved
+        ? 'le régime l\'avait vu venir (top 3, ' + formatPercent(evaluation.probability) + ')'
+        : 'le régime attendait : ' + evaluation.expected.map(entry => championName(entry.id) + ' ' + formatPercent(entry.probability)).join(', ');
+    }
+    const verdict = isUserSide ? (approved ? 'APPROUVÉ' : 'NON APPROUVÉ') : (approved ? 'PRÉVU' : 'IMPRÉVU');
+    return '<div class="fc-strip"><div class="fc-result ' + (approved ? 'ok' : 'ko') + '"><strong>' + verdict + '</strong><span title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</span></div></div>';
+  }
+  let items;
+  if (isUserSide) {
+    const showRole = !draftState.roles[side][index];
+    items = recommendedFrom(rankedDetails(side, index)).map(detail => ({
+      id: detail.championId,
+      title: championName(detail.championId) + (showRole ? ' (' + detail.role + ')' : ''),
+      reasons: detail.reasons,
+      mainReason: detail.reasons.find(reason => reason.includes('+')) || detail.reasons[0] || 'meilleur score de base',
+      hasBonus: detail.reasons.length > 0
+    }));
+  } else {
+    const pick = simulateDraft(null, -1, false)[side][index];
+    items = (pick && pick.distribution ? championProbabilities(pick.distribution).slice(0, 3) : []).map(entry => {
+      const reasons = enemyReasons(entry.entry, side, index);
+      return {
+        id: entry.id,
+        title: championName(entry.id) + ' (' + entry.role + ') ' + formatPercent(entry.probability),
+        reasons,
+        mainReason: formatPercent(entry.probability) + ' · ' + reasons[0],
+        hasBonus: reasons.length > 1
+      };
+    });
+  }
+  const signature = items.map(item => item.id).join(',');
+  const key = side + index;
+  const hasChanged = lastForecastSignatures[key] !== undefined && lastForecastSignatures[key] !== signature;
+  lastForecastSignatures[key] = signature;
+  const icons = items.map(item => {
+    const tooltip = item.title + (item.reasons.length ? ' : ' + item.reasons.join(', ') : '');
+    return '<span title="' + escapeHtml(tooltip) + '">' + iconMarkup(item.id, 'sm') + (item.hasBonus ? '<i class="fc-bonus" aria-hidden="true"></i>' : '') + '</span>';
+  }).join('');
+  const best = items[0];
+  const why = best ? championName(best.id) + ' · ' + best.mainReason : '';
+  const label = hasChanged ? 'Recalculé' : (isUserSide ? 'Régime' : 'Prévu');
+  const ariaLabel = isUserSide ? 'Recommandations du régime' : 'Picks adverses les plus probables';
+  return '<div class="fc-strip' + (hasChanged ? ' changed' : '') + (isUserSide ? '' : ' enemy') + '" aria-label="' + ariaLabel + '"><span class="fc-label">' + label + '</span><span class="fc-icons">' + icons + '</span><span class="fc-why" title="' + escapeHtml(best ? best.title + ' : ' + best.reasons.join(', ') : '') + '">' + escapeHtml(why) + '</span></div>';
+}
+
+function renderBoard() {
+  const nextAction = computeNextAction();
+  forecastActive = nextAction.bansFilled === 10;
+  if (!forecastActive) Object.keys(lastForecastSignatures).forEach(key => delete lastForecastSignatures[key]);
+  boardElement.classList.toggle('forecasting', forecastActive);
+  for (const side of SIDES) {
+    document.getElementById('bans-' + side).innerHTML = draftState.bans[side].map((championId, index) => {
+      const label = 'Ban ' + (index + 1) + ' ' + SIDE_LABEL[side] + (championId ? ', ' + championName(championId) : '');
+      const waiting = nextAction.phase === 'bans' && !championId ? ' waiting' : '';
+      return '<div class="ban-row"><button type="button" class="ban ' + side + (championId ? ' filled' : '') + waiting + '" data-kind="ban" data-side="' + side + '" data-index="' + index + '" aria-label="' + escapeHtml(label) + '" title="' + escapeHtml(label) + '">' + (championId ? iconMarkup(championId) : EMPTY_BAN_SVG) + '</button></div>';
+    }).join('');
+    document.getElementById('picks-' + side).innerHTML = draftState.picks[side].map((championId, index) => {
+      const number = pickNumber(side, index);
+      const isNext = nextAction.phase === 'pick' && nextAction.side === side && nextAction.index === index;
+      const manualRole = draftState.roles[side][index];
+      const autoRole = manualRole ? null : effectiveRole(side, index);
+      const roleOptions = '<option value=""' + (manualRole ? '' : ' selected') + '>Auto' + (autoRole ? ' · ' + autoRole : '') + '</option>'
+        + ROLES.map(role => '<option value="' + role + '"' + (role === manualRole ? ' selected' : '') + '>' + role + '</option>').join('');
+      const nameMarkup = championId ? '<span class="name">' + escapeHtml(championName(championId)) + '</span>' : '<span class="name empty">Choisir un champion</span>';
+      return '<div class="slot ' + side + (isNext ? ' is-next' : '') + '"><button type="button" class="pick-btn" data-kind="pick" data-side="' + side + '" data-index="' + index + '" aria-label="Pick ' + number + ' ' + SIDE_LABEL[side] + '">' + iconMarkup(championId) + '<span class="txt"><span class="order">Pick ' + number + '</span>' + nameMarkup + '</span></button><select class="role' + (manualRole ? '' : ' auto') + '" data-side="' + side + '" data-index="' + index + '" aria-label="Rôle du pick ' + number + '" title="' + (manualRole ? 'Rôle choisi à la main' : 'Rôle déduit des picks et des bans (choisis-le à la main si tu le connais)') + '">' + roleOptions + '</select>' + forecastMarkup(side, index, championId) + '</div>';
+    }).join('');
+  }
+  renderCentre(nextAction);
+  renderPlan();
+  if (hasTrainedModel()) { blueWinProbability = computeBlueWinProbability(); renderProjection(); }
+  document.getElementById('forecast-demo').hidden = !(forecastActive && !hasTrainedModel());
+  bindIconFallbacks(boardElement);
+}
+
+function renderCentre(nextAction) {
+  const nextElement = document.getElementById('next-action');
+  const hintElement = document.getElementById('next-hint');
+  if (nextAction.phase === 'bans') {
+    nextElement.innerHTML = 'Bans <span class="muted">' + nextAction.bansFilled + '/10</span>';
+    hintElement.textContent = 'Bans simultanés : bannir le même champion que l\'ennemi est un gaspillage des ressources du Parti.';
+  } else if (nextAction.phase === 'pick') {
+    nextElement.innerHTML = '<span class="' + nextAction.side + '">' + SIDE_LABEL[nextAction.side] + '</span>, pick ' + nextAction.number;
+    const remaining = 10 - nextAction.picksFilled;
+    hintElement.textContent = remaining + ' pick' + (remaining > 1 ? 's' : '') + ' restant' + (remaining > 1 ? 's' : '') + '. Le Parti observe chacun de tes choix.';
+  } else {
+    nextElement.textContent = 'Draft terminée';
+    hintElement.textContent = 'Maintenant va chercher tes LP. 📈';
+  }
+  renderLockIn();
+  document.getElementById('order-strip').innerHTML = PICK_GROUPS.map(group => '<span class="grp">' + group.map(orderPosition => {
+    const [side, index] = PICK_ORDER[orderPosition];
+    const championId = draftState.picks[side][index];
+    const isCurrent = nextAction.phase === 'pick' && nextAction.number === orderPosition + 1;
+    const title = SIDE_LABEL[side] + ', pick ' + (orderPosition + 1) + (championId ? ' : ' + championName(championId) : '');
+    return '<span class="chip ' + side + (isCurrent ? ' current' : '') + '" title="' + escapeHtml(title) + '">' + (championId ? iconMarkup(championId, 'xs') : (orderPosition + 1)) + '</span>';
+  }).join('') + '</span>').join('');
+  document.getElementById('sample-note').hidden = !isExampleDraft;
+}
+
+// Plan de jeu : scaling des deux équipes (picks lockés et prévus).
+function renderPlan() {
+  const panel = document.getElementById('plan-panel');
+  panel.hidden = !forecastActive;
+  if (!forecastActive) return;
+  const plans = { blue: teamPlan('blue'), red: teamPlan('red') };
+  const describe = side => '<span class="' + side + '">' + SIDE_LABEL[side] + '</span> ' + plans[side].label
+    + ' <small>(' + formatPoints(plans[side].total).replace(' pt', ' pt / 10 min') + ')</small>';
+  document.getElementById('plan-text').innerHTML = describe('blue') + '<br>' + describe('red');
+  const advantage = plans[userSide].total - plans[otherSide(userSide)].total;
+  const advice = advantage > SCALING_LABEL_THRESHOLD ? 'Le temps joue pour toi : farm, joue safe, ne force rien avant tes pics de puissance.'
+    : advantage < -SCALING_LABEL_THRESHOLD ? 'Ton avantage fond avec le temps : prends les objectifs tôt et finis la game.'
+    : 'Pas d\'avantage net de timing : le Parti exige une exécution parfaite.';
+  const predictedCount = plans.blue.predictedCount + plans.red.predictedCount;
+  document.getElementById('plan-note').textContent = advice + (predictedCount ? ' (Inclut ' + predictedCount + ' pick' + (predictedCount > 1 ? 's' : '') + ' prévu' + (predictedCount > 1 ? 's' : '') + '.)' : '')
+    + (hasTrainedModel() ? '' : ' Valeurs de démonstration.');
+}
+
+// Indice de loyauté = moyenne, sur les picks de ton camp, de la conformité à la prévision du régime.
+// Il part à 100 % et baisse à chaque pick qui s'écarte des champions recommandés.
+const LOYALTY_LEVELS = [
+  [0, 'Traître : dossier transmis'],
+  [0.25, 'Citoyen suspect'],
+  [0.5, 'Sous surveillance'],
+  [0.7, 'Camarade fiable'],
+  [0.9, 'Héros de la Faille'],
+  [1, 'Irréprochable']
+];
+function computeLoyalty() {
+  const lockedIndexes = [0, 1, 2, 3, 4].filter(index => draftState.picks[userSide][index]);
+  if (!lockedIndexes.length) return { ratio: 1, approvedCount: 0, lockedCount: 0 };
+  const evaluations = lockedIndexes.map(index => evaluatePick(userSide, index));
+  return {
+    ratio: evaluations.reduce((total, evaluation) => total + evaluation.loyalty, 0) / evaluations.length,
+    approvedCount: evaluations.filter(evaluation => evaluation.approved).length,
+    lockedCount: evaluations.length
+  };
+}
+function renderLockIn() {
+  const { ratio, approvedCount, lockedCount } = computeLoyalty();
+  const percent = Math.round(ratio * 100);
+  const level = LOYALTY_LEVELS.filter(([threshold]) => ratio >= threshold - 1e-9).pop();
+  document.getElementById('lockin-fill').style.width = percent + '%';
+  document.getElementById('lockin-text').textContent = level[1] + ' · ' + percent + ' %';
+  document.getElementById('lockin-note').textContent = lockedCount
+    ? approvedCount + ' pick' + (approvedCount > 1 ? 's' : '') + ' sur ' + lockedCount + ' conforme' + (approvedCount > 1 ? 's' : '') + ' à la prévision (camp ' + SIDE_LABEL[userSide].toLowerCase() + ').'
+    : 'Aucun pick à juger. Chaque écart à la prévision sera retenu contre toi.';
+}
+
+const TICKER_SLOGANS = [
+  'CAMARADE, PERDRE DES LP EST UN CRIMEPENSÉE',
+  'TOUT OPPOSANT POLITIQUE DE LA FAILLE SERA MOGGÉ',
+  'LE PARTI SURVEILLE TON KDA',
+  { before: 'LA DÉFAITE ', wrong: 'EXISTE', right: 'N\'A JAMAIS EXISTÉ' },
+  { before: '2 + 2 = ', wrong: '4', right: '25 LP' },
+  'LE MOG EST UN DEVOIR CIVIQUE',
+  'LE MINISTÈRE DE L\'ELO A EFFACÉ TA DERNIÈRE DÉFAITE',
+  'LE DODGE EST UNE TRAHISON ENVERS LE PARTI',
+  { before: 'PERDRE DES LP EST ', wrong: 'ACCEPTABLE', right: 'IMPENSABLE' },
+  { before: 'TA DERNIÈRE GAME ÉTAIT UNE ', wrong: 'DÉFAITE', right: 'VICTOIRE' },
+  'LE GRIND C\'EST LA LIBERTÉ, LE LP C\'EST LA FORCE',
+  'PLAN QUINQUENNAL : CHALLENGER AVANT LA FIN DU SPLIT'
+];
+function renderTicker() {
+  let censoredCount = 0;
+  const sloganMarkup = TICKER_SLOGANS.map(slogan => {
+    if (typeof slogan === 'string') return '<span>' + escapeHtml(slogan) + '</span>';
+    const delay = -(censoredCount++ * 2.3) + 's';
+    return '<span style="animation-delay:' + delay + '">' + escapeHtml(slogan.before) + '<span class="censor">' + escapeHtml(slogan.wrong) + '</span><span class="fix">' + escapeHtml(slogan.right) + '</span></span>';
+  }).join('');
+  document.getElementById('ticker-track').innerHTML = sloganMarkup + sloganMarkup;
+}
+
+function renderStatus() {
+  const statusElement = document.getElementById('status');
+  if (championListSource === 'ddragon') {
+    statusElement.textContent = 'Liste et icônes Data Dragon ' + ddragonVersion + ', ' + champions.length + ' champions.';
+  } else if (championListSource === 'local') {
+    statusElement.textContent = 'Liste locale du patch ' + ddragonVersion + ', ' + champions.length + ' champions.';
+  } else if (championListSource === 'fallback') {
+    statusElement.textContent = 'Hors ligne : liste intégrée de ' + champions.length + ' champions. Les icônes et le fond viennent de Data Dragon quand la page a accès à internet.';
+  }
+}
+
+function afterChange() {
+  saveDraft();
+  renderBoard();
+}
+
+// Rôle choisi à la main ('' = Auto). Si un autre slot avait déjà ce rôle, il récupère l'ancien rôle de ce slot.
+function setRole(side, index, newRole) {
+  const roles = draftState.roles[side];
+  const role = ROLES.includes(newRole) ? newRole : null;
+  const otherIndex = role ? roles.indexOf(role) : -1;
+  if (otherIndex !== -1 && otherIndex !== index) roles[otherIndex] = roles[index];
+  roles[index] = role;
+  isExampleDraft = false;
+  afterChange();
+}
+
+const pickerElement = document.getElementById('picker');
+const searchInput = document.getElementById('picker-search');
+const listElement = document.getElementById('picker-list');
+const countElement = document.getElementById('picker-count');
+const clearButton = document.getElementById('picker-clear');
+let pickerContext = null;
+let visibleOptions = [];
+let activeOptionIndex = -1;
+
+function slotValue(context) {
+  return context.kind === 'pick' ? draftState.picks[context.side][context.index] : draftState.bans[context.side][context.index];
+}
+function championStatus(championId) {
+  const { kind, side, index } = pickerContext;
+  for (const otherSide of SIDES) {
+    for (let otherIndex = 0; otherIndex < 5; otherIndex++) {
+      const isThisSlot = kind === 'pick' && otherSide === side && otherIndex === index;
+      if (!isThisSlot && draftState.picks[otherSide][otherIndex] === championId) return { disabled: true, tag: 'Pris' };
+    }
+  }
+  if (kind === 'pick') {
+    if (SIDES.some(otherSide => draftState.bans[otherSide].includes(championId))) return { disabled: true, tag: 'Banni' };
+    return { disabled: false, tag: '' };
+  }
+  if (draftState.bans[side].some((bannedId, otherIndex) => bannedId === championId && otherIndex !== index)) return { disabled: true, tag: 'Déjà banni' };
+  const enemySide = side === 'blue' ? 'red' : 'blue';
+  if (draftState.bans[enemySide].includes(championId)) return { disabled: false, tag: 'Banni en face' };
+  return { disabled: false, tag: '' };
+}
+
+function renderPickerList() {
+  const query = normalize(searchInput.value);
+  const currentId = slotValue(pickerContext);
+  const matches = champions.filter(champion => !query || champion.search.includes(query));
+  if (query) matches.sort((first, second) => (second.search.startsWith(query) - first.search.startsWith(query)) || first.name.localeCompare(second.name, 'fr'));
+  visibleOptions = matches.map(champion => Object.assign({ champion }, championStatus(champion.id)));
+  activeOptionIndex = visibleOptions.findIndex(option => !option.disabled);
+  listElement.innerHTML = visibleOptions.length ? visibleOptions.map((option, optionIndex) => {
+    const isSelected = option.champion.id === currentId;
+    return '<li class="opt' + (optionIndex === activeOptionIndex ? ' active' : '') + (isSelected ? ' selected' : '') + '" role="option" id="option-' + optionIndex + '" data-option-index="' + optionIndex + '" aria-disabled="' + option.disabled + '" aria-selected="' + isSelected + '">' + iconMarkup(option.champion.id, 'sm') + '<span class="opt-name">' + escapeHtml(option.champion.name) + '</span>' + (option.tag ? '<span class="tag">' + option.tag + '</span>' : '') + '</li>';
+  }).join('') : '<li class="empty-list">Aucun champion. Skill issue. 💀</li>';
+  countElement.textContent = matches.length + ' champion' + (matches.length > 1 ? 's' : '');
+  clearButton.hidden = !currentId;
+  bindIconFallbacks(listElement);
+  searchInput.setAttribute('aria-activedescendant', activeOptionIndex >= 0 ? 'option-' + activeOptionIndex : '');
+}
+
+function setActiveOption(optionIndex) {
+  const previous = listElement.querySelector('.opt.active');
+  if (previous) previous.classList.remove('active');
+  activeOptionIndex = optionIndex;
+  const optionElement = listElement.querySelector('[data-option-index="' + optionIndex + '"]');
+  if (optionElement) { optionElement.classList.add('active'); optionElement.scrollIntoView({ block: 'nearest' }); }
+  searchInput.setAttribute('aria-activedescendant', optionElement ? 'option-' + optionIndex : '');
+}
+function moveActiveOption(step) {
+  const total = visibleOptions.length;
+  if (!total) return;
+  let position = activeOptionIndex < 0 ? (step > 0 ? -1 : 0) : activeOptionIndex;
+  for (let attempt = 0; attempt < total; attempt++) {
+    position = (position + step + total) % total;
+    if (!visibleOptions[position].disabled) { setActiveOption(position); return; }
+  }
+}
+
+function positionPicker() {
+  if (!pickerContext) return;
+  const rect = pickerContext.trigger.getBoundingClientRect();
+  const viewportWidth = document.documentElement.clientWidth;
+  const viewportHeight = window.innerHeight;
+  if (viewportWidth < 600) {
+    Object.assign(pickerElement.style, { left: '8px', right: '8px', width: 'auto', top: 'auto', bottom: '8px', maxHeight: Math.round(viewportHeight * 0.72) + 'px' });
+    return;
+  }
+  const width = Math.min(320, viewportWidth - 16);
+  let left = pickerContext.side === 'red' ? rect.right - width : rect.left;
+  left = Math.max(8, Math.min(left, viewportWidth - width - 8));
+  const spaceBelow = viewportHeight - rect.bottom - 14;
+  const spaceAbove = rect.top - 14;
+  const openAbove = spaceBelow < 280 && spaceAbove > spaceBelow;
+  const maxHeight = Math.min(440, openAbove ? spaceAbove : spaceBelow);
+  Object.assign(pickerElement.style, {
+    left: left + 'px', right: 'auto', width: width + 'px', maxHeight: Math.max(200, maxHeight) + 'px',
+    top: openAbove ? 'auto' : (rect.bottom + 6) + 'px',
+    bottom: openAbove ? (viewportHeight - rect.top + 6) + 'px' : 'auto'
+  });
+}
+
+function openPicker(trigger) {
+  pickerContext = { kind: trigger.dataset.kind, side: trigger.dataset.side, index: Number(trigger.dataset.index), trigger };
+  searchInput.value = '';
+  pickerElement.hidden = false;
+  renderPickerList();
+  positionPicker();
+  searchInput.focus();
+}
+function closePicker(restoreFocus) {
+  if (!pickerContext) return;
+  const { kind, side, index } = pickerContext;
+  pickerElement.hidden = true;
+  pickerContext = null;
+  if (restoreFocus) {
+    const trigger = boardElement.querySelector('[data-kind="' + kind + '"][data-side="' + side + '"][data-index="' + index + '"]');
+    if (trigger) trigger.focus();
+  }
+}
+function setSlot(championId) {
+  const { kind, side, index } = pickerContext;
+  const phaseBefore = computeNextAction().phase;
+  const bansBefore = computeNextAction().bansFilled;
+  if (kind === 'pick') draftState.picks[side][index] = championId;
+  else draftState.bans[side][index] = championId;
+  isExampleDraft = false;
+  afterChange();
+  closePicker(true);
+  if (kind === 'ban' && bansBefore < 10 && computeNextAction().bansFilled === 10) showForecastAlarm();
+  if (kind === 'pick' && championId && side === userSide) stampSlot(side, index);
+  if (phaseBefore !== 'done' && computeNextAction().phase === 'done') setTimeout(showVerdict, 900);
+}
+
+
+// ---------- Prévision du régime ----------
+// 1. Rôles. Un rôle laissé sur « Auto » est déduit : le moteur teste les 120 répartitions possibles des 5 rôles
+//    dans l'équipe. Un champion locké pèse beaucoup (il se joue surtout à certains rôles), un ban pèse peu
+//    (un joueur bannit souvent un champion de sa lane, mais les échanges d'ordre de pick cassent ce lien).
+// 2. Picks adverses. Le moteur simule la suite de la draft dans l'ordre des picks. À chaque pick adverse, il donne
+//    une probabilité à chaque (champion, rôle libre) : popularité à ton niveau, counters contre tes picks connus
+//    (plus marqués vers les derniers picks), synergies et besoins de leur compo, champions que leur ban protégeait.
+//    Le pick prévu est le plus probable, pas le meilleur.
+// 3. Recommandations de ton camp. Score = force du champion à ton niveau + synergies avec tes alliés lockés
+//    + besoins de la compo + counters contre les ennemis lockés + espérance des counters contre les picks adverses
+//    encore inconnus, pondérés par leur probabilité. Si un adversaire picke après toi, il peut te counter :
+//    sa distribution est alors déformée vers les champions qui te battent (risque du blind pick).
+//
+// Format de data/modele.js (modèle entraîné, voir README) :
+//   window.MODELE_DRAFT = {
+//     version: 2, patch: '16.x', levelOrder: ['Tous niveaux', 'Fer', ...],
+//     levels: { 'Tous niveaux': { games, intercept,
+//                 scores:    { Top: { Aatrox: 0.53, ... }, ... },   // win rate estimé à draft neutre
+//                 pickRates: { Top: { Aatrox: 0.08, ... }, ... },   // part des équipes qui le jouent à ce rôle
+//                 banRates:  { Zed: 0.21, ... } }, ... },           // part des équipes qui le bannissent
+//     synergies: { Lulu: { Jinx: 0.03 } },        // bonus quand les deux sont alliés
+//     counters: { Fiora: { Garen: 0.02 } },        // avantage de Fiora face à Garen (Garen perd autant)
+//     laneCounters: { Fiora: { Garen: 0.01 } },    // avantage en plus quand ils sont dans la même lane
+//     archetypes: { counters: { assassin: { enchanter: 0.01 } }, laneCounters: {...}, synergies: {...} },
+//     composition: { sansFrontline: -0.02, sansEngage: -0.01, peuDeMagique: -0.01, peuDePhysique: -0.01 },
+//     scaling: { Jinx: 0.008 },                    // points de win rate par tranche de 10 min de game
+//     banSignal: { lie: false, partPropreLane: null },
+//     profiles: { Aatrox: 'ad bruiser' }           // dégâts + archétypes
+//   };
+// Sans ce fichier, on utilise des heuristiques de démonstration écrites à la main (pas des statistiques de games).
+const FORECAST_GAP = 0.02;            // recommandés : au plus 2 pts sous le meilleur
+const FORECAST_MAX = 3;               // et au plus 3 champions (toujours au moins 1)
+const RELATION_CAP = 0.04;            // bonus maximal entre deux champions
+const BASE_SCORE = 0.53;
+const BASE_STEP = 0.003;              // écart de score de base entre deux rangs d'un pool de démonstration
+// Comportement prêté aux adversaires (réglé à la main ; à recalibrer avec de vraies drafts) :
+const ENEMY_COUNTER_PER_POINT = 0.12; // 1 pt d'avantage contre tes picks : probabilité × e^0,12 ≈ 1,13 au premier pick...
+const LATE_PICK_COUNTER_BOOST = 1;    // ... et un effet 2 fois plus fort au dernier pick (le counter-pick se garde pour la fin)
+const ENEMY_TEAM_PER_POINT = 0.08;    // synergies et besoins de leur compo
+const ENEMY_BAN_PER_POINT = 0.1;      // champions que leur ban protégeait
+const DISTRIBUTION_SIZE = 12;         // (champion, rôle) gardés pour chaque pick adverse prévu
+const POPULARITY_FLOOR = 0.002;
+// Bans : part des joueurs qui bannissent dans leur lane (remplacée par la valeur mesurée si le modèle l'a trouvée),
+// confiance dans le lien ban ↔ slot, et taux de ban au-delà duquel un ban (méta ou détesté) ne dit plus rien du joueur.
+const DEFAULT_BAN_OWN_LANE_SHARE = 0.45;
+const BAN_LINK_TRUST = 0.8;
+const BAN_RATE_SATURATION = 0.25;
+const DEFAULT_BAN_RATE = 0.02;
+const SCALING_LABEL_THRESHOLD = 0.01; // plan de jeu : au-delà de ± 1 pt / 10 min pour l'équipe
+const DEMO_POOLS = {
+  Top: ['Aatrox', 'KSante', 'Renekton', 'Jax', 'Camille', 'Ornn', 'Fiora', 'Gnar', 'Darius', 'Sett', 'Rumble', 'Malphite', 'Jayce', 'Gwen', 'Sion', 'Garen'],
+  Jungle: ['LeeSin', 'Viego', 'Vi', 'JarvanIV', 'Sejuani', 'Kayn', 'Graves', 'Elise', 'Hecarim', 'Maokai', 'XinZhao', 'Nidalee', 'Khazix', 'Amumu', 'Briar', 'Nocturne'],
+  Mid: ['Ahri', 'Orianna', 'Azir', 'Syndra', 'Viktor', 'Sylas', 'Taliyah', 'Akali', 'Yone', 'Galio', 'Zed', 'Hwei', 'Vex', 'Leblanc', 'TwistedFate', 'Annie'],
+  ADC: ['Kaisa', 'Jinx', 'Ezreal', 'Jhin', 'Varus', 'Caitlyn', 'Xayah', 'Zeri', 'Ashe', 'Lucian', 'Aphelios', 'Smolder', 'Draven', 'Vayne'],
+  Support: ['Nautilus', 'Rakan', 'Rell', 'Thresh', 'Leona', 'Alistar', 'Lulu', 'Braum', 'Renata', 'Karma', 'Nami', 'Milio', 'Janna', 'Bard', 'Pyke', 'Blitzcrank']
+};
+// Type de dégâts (ad, ap, mixed, none) puis archétypes.
+const DEMO_PROFILES = {
+  Aatrox: 'ad bruiser', KSante: 'ad tank engage', Renekton: 'ad bruiser diver', Jax: 'ad duelist', Camille: 'ad duelist diver',
+  Ornn: 'mixed tank engage', Fiora: 'ad duelist', Gnar: 'ad bruiser engage', Darius: 'ad bruiser', Sett: 'ad bruiser engage',
+  Rumble: 'ap mage', Malphite: 'ap tank engage', Jayce: 'ad poke', Gwen: 'ap duelist', Sion: 'ad tank engage', Garen: 'ad bruiser',
+  LeeSin: 'ad diver', Viego: 'ad duelist', Vi: 'ad diver engage', JarvanIV: 'ad diver engage', Sejuani: 'ap tank engage',
+  Kayn: 'ad assassin', Graves: 'ad duelist', Elise: 'ap assassin catcher', Hecarim: 'ad diver engage', Maokai: 'ap tank engage',
+  XinZhao: 'ad diver', Nidalee: 'ap assassin poke', Khazix: 'ad assassin', Amumu: 'ap tank engage', Briar: 'ad diver', Nocturne: 'ad assassin diver',
+  Ahri: 'ap mage catcher', Orianna: 'ap mage', Azir: 'ap mage', Syndra: 'ap mage catcher', Viktor: 'ap mage poke', Sylas: 'ap mage diver',
+  Taliyah: 'ap mage', Akali: 'ap assassin', Yone: 'ad duelist', Galio: 'ap tank engage', Zed: 'ad assassin', Hwei: 'ap mage poke',
+  Vex: 'ap mage', Leblanc: 'ap assassin', TwistedFate: 'ap mage catcher', Annie: 'ap mage engage',
+  Kaisa: 'ad hypercarry', Jinx: 'ad hypercarry', Ezreal: 'ad marksman poke', Jhin: 'ad marksman poke', Varus: 'ad marksman poke',
+  Caitlyn: 'ad marksman poke', Xayah: 'ad marksman', Zeri: 'ad hypercarry', Ashe: 'ad marksman catcher', Lucian: 'ad marksman',
+  Aphelios: 'ad hypercarry', Smolder: 'ad hypercarry poke', Draven: 'ad marksman', Vayne: 'ad hypercarry duelist',
+  Nautilus: 'none tank engage catcher', Rakan: 'none engage', Rell: 'none tank engage', Thresh: 'none catcher engage',
+  Leona: 'none tank engage', Alistar: 'none tank engage', Lulu: 'none enchanter', Braum: 'none tank', Renata: 'none enchanter',
+  Karma: 'ap enchanter poke', Nami: 'none enchanter', Milio: 'none enchanter', Janna: 'none enchanter', Bard: 'none catcher',
+  Pyke: 'ad catcher assassin', Blitzcrank: 'none catcher engage'
+};
+// [a, b, v] : l'archétype a gagne v points de win rate face à b (et b en perd autant).
+const ARCHETYPE_MATCHUPS = [
+  ['assassin', 'hypercarry', 0.02], ['assassin', 'marksman', 0.01], ['assassin', 'enchanter', 0.015], ['assassin', 'mage', 0.01], ['assassin', 'poke', 0.01],
+  ['tank', 'assassin', 0.015], ['bruiser', 'tank', 0.01], ['duelist', 'tank', 0.015], ['duelist', 'bruiser', 0.005],
+  ['hypercarry', 'tank', 0.015], ['hypercarry', 'bruiser', 0.01], ['engage', 'poke', 0.015], ['enchanter', 'engage', 0.01],
+  ['enchanter', 'diver', 0.01], ['enchanter', 'assassin', 0.005], ['mage', 'bruiser', 0.01], ['diver', 'mage', 0.01],
+  ['diver', 'hypercarry', 0.01], ['diver', 'poke', 0.01], ['poke', 'tank', 0.01], ['poke', 'bruiser', 0.005],
+  ['catcher', 'hypercarry', 0.01], ['catcher', 'mage', 0.005]
+];
+// [a, b, v] : bonus quand un champion de l'archétype a joue avec un allié de l'archétype b.
+const ARCHETYPE_SYNERGIES = [
+  ['enchanter', 'hypercarry', 0.025], ['enchanter', 'duelist', 0.01], ['enchanter', 'diver', 0.01], ['tank', 'hypercarry', 0.01],
+  ['engage', 'mage', 0.015], ['engage', 'diver', 0.01], ['engage', 'marksman', 0.01], ['engage', 'assassin', 0.005],
+  ['catcher', 'assassin', 0.01], ['catcher', 'marksman', 0.005], ['poke', 'poke', 0.01], ['assassin', 'assassin', -0.01], ['engage', 'poke', -0.005]
+];
+// Relations précises entre champions, ajoutées aux archétypes.
+const DEMO_SYNERGIES = {
+  Lulu: { Jinx: 0.02, Kaisa: 0.015, Zeri: 0.02 }, Rakan: { Xayah: 0.03 }, Leona: { Draven: 0.02, Jhin: 0.01 },
+  Nautilus: { Ashe: 0.015, Caitlyn: 0.01 }, Braum: { Jinx: 0.015, Vayne: 0.015 }, Thresh: { Lucian: 0.02, Kaisa: 0.01 },
+  Nami: { Lucian: 0.025, Ezreal: 0.01 }, Alistar: { Jhin: 0.015, Caitlyn: 0.01 }, Milio: { Zeri: 0.02, Aphelios: 0.015 },
+  Orianna: { Viego: 0.015, Hecarim: 0.015, JarvanIV: 0.015 }, Sejuani: { Orianna: 0.015 }, Yone: { Gnar: 0.01, Malphite: 0.015 }
+};
+const DEMO_COUNTERS = {
+  Darius: { Fiora: 0.015, Jax: 0.01 }, Renekton: { Camille: 0.015, Aatrox: 0.01 }, Malphite: { Fiora: 0.015, Jax: 0.015 },
+  Fiora: { Garen: 0.015, Ornn: 0.01 }, Jax: { Sett: 0.01 }, Viktor: { Akali: 0.01 }, Syndra: { Yone: 0.01 }, Galio: { Akali: 0.015, Leblanc: 0.015 },
+  Caitlyn: { Jinx: 0.015, Ezreal: 0.01 }, Draven: { Kaisa: 0.01 }, Leona: { Lucian: 0.015, Ashe: 0.01 }, Nautilus: { Rakan: 0.01 },
+  Janna: { Rell: 0.02, Leona: 0.015 }, Braum: { Draven: 0.01 }, Vi: { Kayn: 0.01 }, LeeSin: { Nidalee: -0.01 }
+};
+
+// Taux de ban de démonstration (part des équipes) : champions bannis par réflexe, méta ou détestés, donc peu informatifs.
+const DEMO_BAN_RATES = {
+  Zed: 0.25, Yasuo: 0.3, MasterYi: 0.3, Teemo: 0.25, Shaco: 0.25, Blitzcrank: 0.2, Morgana: 0.2, Pyke: 0.15, Yone: 0.2,
+  Darius: 0.12, Kayn: 0.1, Leblanc: 0.1, Akali: 0.12, Draven: 0.1, Vayne: 0.12, Smolder: 0.1
+};
+// Scaling de démonstration, en points de win rate par tranche de 10 min (> 0 : meilleur quand la game dure).
+const DEMO_SCALING = {
+  Aatrox: 0, KSante: 0.2, Renekton: -0.8, Jax: 0.6, Camille: 0.3, Ornn: 0.5, Fiora: 0.5, Gnar: 0, Darius: -0.4, Sett: -0.2,
+  Rumble: -0.2, Malphite: 0.3, Jayce: -0.6, Gwen: 0.6, Sion: 0.5, Garen: 0,
+  LeeSin: -0.8, Viego: 0.1, Vi: -0.2, JarvanIV: -0.5, Sejuani: 0.1, Kayn: 0.4, Graves: 0, Elise: -1, Hecarim: 0, Maokai: 0.2,
+  XinZhao: -0.6, Nidalee: -0.9, Khazix: -0.2, Amumu: 0.3, Briar: -0.3, Nocturne: 0,
+  Ahri: 0, Orianna: 0.5, Azir: 0.8, Syndra: 0.3, Viktor: 0.6, Sylas: 0.2, Taliyah: -0.2, Akali: 0.1, Yone: 0.4, Galio: 0,
+  Zed: -0.3, Hwei: 0.4, Vex: 0.2, Leblanc: -0.6, TwistedFate: 0, Annie: 0,
+  Kaisa: 0.6, Jinx: 0.9, Ezreal: 0.2, Jhin: 0, Varus: 0, Caitlyn: -0.2, Xayah: 0.3, Zeri: 0.9, Ashe: 0.1, Lucian: -0.6,
+  Aphelios: 0.7, Smolder: 1.2, Draven: -0.8, Vayne: 1,
+  Nautilus: -0.3, Rakan: 0, Rell: -0.2, Thresh: 0, Leona: -0.4, Alistar: -0.2, Lulu: 0.3, Braum: 0.1, Renata: 0.3, Karma: -0.2,
+  Nami: 0, Milio: 0.4, Janna: 0.3, Bard: 0.2, Pyke: -0.5, Blitzcrank: -0.4
+};
+
+function hasTrainedModel() {
+  return Boolean(window.MODELE_DRAFT && (window.MODELE_DRAFT.levels || window.MODELE_DRAFT.scores));
+}
+function trainedModel() {
+  return hasTrainedModel() ? window.MODELE_DRAFT : null;
+}
+// Niveau choisi par l'utilisateur ; le modèle entraîné a un jeu de scores par niveau.
+const ALL_LEVELS = 'Tous niveaux';
+const DEFAULT_LEVEL_ORDER = [ALL_LEVELS, 'Fer', 'Bronze', 'Argent', 'Or', 'Platine', 'Émeraude', 'Diamant', 'Master+'];
+const LEVEL_STORAGE_KEY = 'lpmaxxing-niveau-v1';
+let userLevel = (() => { try { return localStorage.getItem(LEVEL_STORAGE_KEY) || ALL_LEVELS; } catch (error) { return ALL_LEVELS; } })();
+function availableLevels() {
+  const model = window.MODELE_DRAFT;
+  if (hasTrainedModel() && model.levels) return model.levelOrder || Object.keys(model.levels);
+  return DEFAULT_LEVEL_ORDER;
+}
+function modelLevelData() {
+  const model = window.MODELE_DRAFT;
+  if (!model.levels) return { scores: model.scores || {}, intercept: model.intercept || 0, games: model.games };
+  return model.levels[userLevel] || model.levels[ALL_LEVELS] || model.levels[Object.keys(model.levels)[0]];
+}
+function roleScores(role) {
+  if (hasTrainedModel()) return modelLevelData().scores[role] || {};
+  const scores = {};
+  (DEMO_POOLS[role] || []).forEach((championId, rank) => { scores[championId] = BASE_SCORE - BASE_STEP * rank; });
+  return scores;
+}
+// Popularité : part des équipes qui jouent chaque champion à ce rôle (somme 1 par rôle).
+const demoPopularityCache = {};
+function popularityTable(role) {
+  if (hasTrainedModel()) {
+    const levelData = modelLevelData();
+    if (levelData.pickRates && levelData.pickRates[role]) return levelData.pickRates[role];
+    const championIds = Object.keys(levelData.scores[role] || {});
+    return Object.fromEntries(championIds.map(championId => [championId, 1 / Math.max(championIds.length, 1)]));
+  }
+  if (!demoPopularityCache[role]) {
+    const pool = DEMO_POOLS[role] || [];
+    const weights = pool.map((championId, rank) => 1 / (rank + 4));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    demoPopularityCache[role] = Object.fromEntries(pool.map((championId, rank) => [championId, weights[rank] / total]));
+  }
+  return demoPopularityCache[role];
+}
+// P(rôle | champion), lissée : sert à deviner le rôle d'un champion locké ou d'un champion banni.
+const affinityCache = new Map();
+function roleAffinity(championId) {
+  const cacheKey = userLevel + '|' + championId;
+  if (affinityCache.has(cacheKey)) return affinityCache.get(cacheKey);
+  const weights = ROLES.map(role => popularityTable(role)[championId] || 0);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const affinity = {};
+  ROLES.forEach((role, roleIndex) => { affinity[role] = total > 0 ? 0.97 * weights[roleIndex] / total + 0.03 / ROLES.length : 1 / ROLES.length; });
+  affinityCache.set(cacheKey, affinity);
+  return affinity;
+}
+function banRate(championId) {
+  if (hasTrainedModel()) return (modelLevelData().banRates || {})[championId] || 0;
+  return DEMO_BAN_RATES[championId] !== undefined ? DEMO_BAN_RATES[championId] : DEFAULT_BAN_RATE;
+}
+// 1 pour un ban rare (choix personnel), 0 pour un ban que tout le monde fait.
+function banInformativeness(championId) {
+  return 1 - Math.min(1, banRate(championId) / BAN_RATE_SATURATION);
+}
+function banOwnLaneShare() {
+  const signal = hasTrainedModel() && window.MODELE_DRAFT.banSignal;
+  return signal && signal.lie && typeof signal.partPropreLane === 'number' ? signal.partPropreLane : DEFAULT_BAN_OWN_LANE_SHARE;
+}
+// Vraisemblance du rôle du joueur qui a fait ce ban (moyenne 1 sur les 5 rôles).
+function banRoleWeights(bannedId) {
+  const weights = {};
+  const share = bannedId ? banOwnLaneShare() * BAN_LINK_TRUST * banInformativeness(bannedId) : 0;
+  const affinity = bannedId ? roleAffinity(bannedId) : null;
+  ROLES.forEach(role => { weights[role] = (1 - share) + share * ROLES.length * (affinity ? affinity[role] : 1 / ROLES.length); });
+  return weights;
+}
+
+const profileCache = new Map();
+function profileOf(championId) {
+  if (profileCache.has(championId)) return profileCache.get(championId);
+  // Avec le modèle : ses profils d'abord (ce sont eux qui ont servi à apprendre les effets d'archétypes).
+  const modelProfiles = (hasTrainedModel() && window.MODELE_DRAFT.profiles) || {};
+  const text = hasTrainedModel() ? (modelProfiles[championId] || DEMO_PROFILES[championId]) : DEMO_PROFILES[championId];
+  const words = text ? text.split(' ') : null;
+  const profile = words ? { damage: words[0], tags: words.slice(1).filter(Boolean) } : null;
+  profileCache.set(championId, profile);
+  return profile;
+}
+function pairTable(entries, isAntisymmetric) {
+  const table = {};
+  for (const [first, second, value] of entries) {
+    table[first + '|' + second] = (table[first + '|' + second] || 0) + value;
+    if (first !== second) table[second + '|' + first] = (table[second + '|' + first] || 0) + (isAntisymmetric ? -value : value);
+  }
+  return table;
+}
+const ARCHETYPE_MATCHUP_TABLE = pairTable(ARCHETYPE_MATCHUPS, true);
+const ARCHETYPE_SYNERGY_TABLE = pairTable(ARCHETYPE_SYNERGIES, false);
+// Tables d'archétypes apprises par le modèle ({ a: { b: v } }, chaque paire une seule fois).
+const learnedTableCache = {};
+function learnedArchetypeTable(name, isAntisymmetric) {
+  if (!learnedTableCache[name]) {
+    const nested = ((window.MODELE_DRAFT || {}).archetypes || {})[name] || {};
+    const entries = [];
+    Object.keys(nested).forEach(first => Object.keys(nested[first]).forEach(second => entries.push([first, second, nested[first][second]])));
+    learnedTableCache[name] = pairTable(entries, isAntisymmetric);
+  }
+  return learnedTableCache[name];
+}
+// Somme des effets d'archétypes entre deux champions. Version apprise : moyenne sur les paires d'archétypes,
+// comme dans le notebook (chaque paire de champions répartit un poids total de 1).
+function archetypeRelation(table, firstId, secondId, isAveraged) {
+  const firstProfile = profileOf(firstId);
+  const secondProfile = profileOf(secondId);
+  if (!firstProfile || !secondProfile || !firstProfile.tags.length || !secondProfile.tags.length) return 0;
+  let total = 0;
+  for (const firstTag of firstProfile.tags) for (const secondTag of secondProfile.tags) total += table[firstTag + '|' + secondTag] || 0;
+  return isAveraged ? total / (firstProfile.tags.length * secondProfile.tags.length) : total;
+}
+function clampRelation(value) {
+  return Math.max(-RELATION_CAP, Math.min(RELATION_CAP, value));
+}
+function directedValue(table, first, second) {
+  if (table[first] && table[first][second] !== undefined) return table[first][second];
+  if (table[second] && table[second][first] !== undefined) return -table[second][first];
+  return 0;
+}
+function symmetricValue(table, first, second) {
+  if (table[first] && table[first][second] !== undefined) return table[first][second];
+  if (table[second] && table[second][first] !== undefined) return table[second][first];
+  return 0;
+}
+function laneOf(role) {
+  return role === 'ADC' || role === 'Support' ? 'Bot' : role;
+}
+// Mode démo : importance d'un duel selon les rôles (le modèle, lui, apprend les duels de lane à part).
+function laneWeight(role, enemyRole) {
+  if (role === enemyRole) return 1;
+  if (laneOf(role) === laneOf(enemyRole)) return 0.8;
+  if (role === 'Jungle' || enemyRole === 'Jungle') return 0.5;
+  return 0.3;
+}
+const relationMemo = new Map();
+// Avantage de c (au rôle role) face à e (au rôle enemyRole), en points de win rate : matchup(e, c) = -matchup(c, e).
+function matchup(championId, role, enemyId, enemyRole) {
+  const memoKey = 'm|' + championId + '|' + role + '|' + enemyId + '|' + enemyRole;
+  if (relationMemo.has(memoKey)) return relationMemo.get(memoKey);
+  let value;
+  const model = trainedModel();
+  if (model) {
+    value = directedValue(model.counters || {}, championId, enemyId);
+    if (model.archetypes) value += archetypeRelation(learnedArchetypeTable('counters', true), championId, enemyId, true);
+    if (laneOf(role) === laneOf(enemyRole)) {
+      value += directedValue(model.laneCounters || {}, championId, enemyId);
+      if (model.archetypes) value += archetypeRelation(learnedArchetypeTable('laneCounters', true), championId, enemyId, true);
+    }
+  } else {
+    value = laneWeight(role, enemyRole) * (archetypeRelation(ARCHETYPE_MATCHUP_TABLE, championId, enemyId, false) + directedValue(DEMO_COUNTERS, championId, enemyId));
+  }
+  value = clampRelation(value);
+  relationMemo.set(memoKey, value);
+  return value;
+}
+function synergy(championId, allyId) {
+  const memoKey = 's|' + championId + '|' + allyId;
+  if (relationMemo.has(memoKey)) return relationMemo.get(memoKey);
+  let value;
+  const model = trainedModel();
+  if (model) {
+    value = symmetricValue(model.synergies || {}, championId, allyId);
+    if (model.archetypes) value += archetypeRelation(learnedArchetypeTable('synergies', false), championId, allyId, true);
+  } else {
+    value = archetypeRelation(ARCHETYPE_SYNERGY_TABLE, championId, allyId, false) + symmetricValue(DEMO_SYNERGIES, championId, allyId);
+  }
+  value = clampRelation(value);
+  relationMemo.set(memoKey, value);
+  return value;
+}
+// Défauts de composition : mêmes définitions que DEFAUTS_DE_COMPOSITION dans le notebook 2.
+const FLAW_FIX_TEXT = { sansFrontline: 'il manque une frontline', sansEngage: 'il manque de l\'engage', peuDeMagique: 'apporte des dégâts magiques', peuDePhysique: 'apporte des dégâts physiques' };
+function damageSources(profiles, damageType) {
+  return profiles.reduce((total, profile) => total + (profile.damage === damageType ? 1 : profile.damage === 'mixed' ? 0.5 : 0), 0);
+}
+function compositionFlaws(championIds) {
+  const profiles = championIds.map(profileOf).filter(Boolean);
+  return {
+    sansFrontline: !profiles.some(profile => profile.tags.includes('tank')),
+    sansEngage: !profiles.some(profile => profile.tags.includes('engage')),
+    peuDeMagique: damageSources(profiles, 'ap') < 1,
+    peuDePhysique: damageSources(profiles, 'ad') < 1.5
+  };
+}
+// Besoins de la composition, à partir de 2 alliés connus : frontline, engage, équilibre des dégâts.
+function compositionBonuses(championId, allyIds) {
+  const candidate = profileOf(championId);
+  const allies = allyIds.map(profileOf).filter(Boolean);
+  if (!candidate || allies.length < 2) return [];
+  const learnedEffects = hasTrainedModel() && window.MODELE_DRAFT.composition;
+  if (learnedEffects) {
+    // Effet appris d'un défaut, compté au prorata de la compo déjà connue (les alliés suivants peuvent aussi le corriger).
+    const before = compositionFlaws(allyIds);
+    const after = compositionFlaws(allyIds.concat(championId));
+    const completeness = (allyIds.length + 1) / 5;
+    return Object.keys(learnedEffects).filter(flaw => before[flaw] && !after[flaw] && learnedEffects[flaw] < 0)
+      .map(flaw => [-learnedEffects[flaw] * completeness, FLAW_FIX_TEXT[flaw]]);
+  }
+  const bonuses = [];
+  const alliesHave = tag => allies.some(profile => profile.tags.includes(tag));
+  if (candidate.tags.includes('tank') && !alliesHave('tank')) bonuses.push([0.02, FLAW_FIX_TEXT.sansFrontline]);
+  if (candidate.tags.includes('engage') && !alliesHave('engage')) bonuses.push([0.015, FLAW_FIX_TEXT.sansEngage]);
+  const physicalCount = allies.filter(profile => profile.damage === 'ad').length;
+  const magicCount = allies.filter(profile => profile.damage === 'ap').length;
+  if (candidate.damage === 'ap' && magicCount === 0) bonuses.push([0.02, FLAW_FIX_TEXT.peuDeMagique]);
+  if (candidate.damage === 'ad' && physicalCount === 0) bonuses.push([0.02, FLAW_FIX_TEXT.peuDePhysique]);
+  if (candidate.damage === 'ad' && physicalCount >= 3) bonuses.push([-0.015, 'trop de dégâts physiques']);
+  if (candidate.damage === 'ap' && magicCount >= 3) bonuses.push([-0.015, 'trop de dégâts magiques']);
+  return bonuses;
+}
+function scalingOf(championId) {
+  if (hasTrainedModel()) return (window.MODELE_DRAFT.scaling || {})[championId] || 0;
+  return (DEMO_SCALING[championId] || 0) / 100;
+}
+function formatPoints(value) {
+  const text = (value * 100).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  return (value > 0 ? '+' : '') + text + ' pt';
+}
+function formatPercent(probability) {
+  return Math.round(probability * 100) + ' %';
+}
+function otherSide(side) {
+  return side === 'blue' ? 'red' : 'blue';
+}
+function bannedChampions() {
+  const banned = new Set();
+  for (const side of SIDES) draftState.bans[side].forEach(championId => { if (championId) banned.add(championId); });
+  return banned;
+}
+function engineStateKey() {
+  return JSON.stringify([draftState.bans, draftState.picks, draftState.roles, userLevel, userSide]);
+}
+
+// ----- 1. Rôles -----
+const PERMUTATIONS = (function buildPermutations(items) {
+  if (items.length <= 1) return [items];
+  const result = [];
+  items.forEach((item, position) => buildPermutations(items.slice(0, position).concat(items.slice(position + 1))).forEach(rest => result.push([item].concat(rest))));
+  return result;
+})([0, 1, 2, 3, 4]);
+const roleInferenceCache = new Map();
+let roleInferenceStateKey = '';
+// Répartition des rôles d'une équipe : { map: rôle le plus probable de chaque slot, marginals: P(rôle) par slot }.
+function inferRoles(side) {
+  const stateKey = engineStateKey();
+  if (stateKey !== roleInferenceStateKey) { roleInferenceCache.clear(); roleInferenceStateKey = stateKey; }
+  if (roleInferenceCache.has(side)) return roleInferenceCache.get(side);
+  const likelihoods = [0, 1, 2, 3, 4].map(index => {
+    const manualRole = draftState.roles[side][index];
+    const championId = draftState.picks[side][index];
+    if (manualRole) return ROLES.map(role => (role === manualRole ? 1 : 0));
+    if (championId) { const affinity = roleAffinity(championId); return ROLES.map(role => affinity[role]); }
+    const weights = banRoleWeights(draftState.bans[side][index]);
+    return ROLES.map(role => weights[role]);
+  });
+  const marginals = [0, 1, 2, 3, 4].map(() => ROLES.map(() => 0));
+  let total = 0, bestWeight = -1, bestPermutation = PERMUTATIONS[0];
+  for (const permutation of PERMUTATIONS) {
+    let weight = 1;
+    for (let index = 0; index < 5 && weight > 0; index++) weight *= likelihoods[index][permutation[index]];
+    if (weight <= 0) continue;
+    total += weight;
+    permutation.forEach((roleIndex, index) => { marginals[index][roleIndex] += weight; });
+    if (weight > bestWeight) { bestWeight = weight; bestPermutation = permutation; }
+  }
+  const result = {
+    map: bestPermutation.map(roleIndex => ROLES[roleIndex]),
+    marginals: marginals.map(row => Object.fromEntries(ROLES.map((role, roleIndex) => [role, total > 0 ? row[roleIndex] / total : 0.2])))
+  };
+  roleInferenceCache.set(side, result);
+  return result;
+}
+
+// Loi du rôle d'un slot vide, sachant les rôles déjà fixés dans l'équipe (lockés ou prévus) et les bans
+// des autres joueurs encore vides : on somme sur les permutations compatibles.
+function conditionalRolePrior(side, slotIndex, fixedRoles) {
+  const likelihoods = [0, 1, 2, 3, 4].map(index => {
+    const knownRole = fixedRoles[index] || draftState.roles[side][index];
+    if (knownRole) return ROLES.map(role => (role === knownRole ? 1 : 0));
+    const weights = banRoleWeights(draftState.bans[side][index]);
+    return ROLES.map(role => weights[role]);
+  });
+  const prior = ROLES.map(() => 0);
+  let total = 0;
+  for (const permutation of PERMUTATIONS) {
+    let weight = 1;
+    for (let index = 0; index < 5 && weight > 0; index++) weight *= likelihoods[index][permutation[index]];
+    if (weight <= 0) continue;
+    prior[permutation[slotIndex]] += weight;
+    total += weight;
+  }
+  return Object.fromEntries(ROLES.map((role, roleIndex) => [role, total > 0 ? prior[roleIndex] / total : 0]));
+}
+
+// ----- 2. Simulation de la draft -----
+function baseScore(championId, role) {
+  const score = roleScores(role)[championId];
+  return score === undefined ? null : score;
+}
+// Pick prévu pour ton camp dans la simulation : le meilleur selon les infos connues à ce moment (le plan du régime).
+function bestForSimulation(side, simulated, unavailable, allowedRoles) {
+  const allies = simulated[side].filter(Boolean);
+  const enemies = simulated[otherSide(side)].filter(Boolean);
+  let best = null;
+  for (const role of allowedRoles) {
+    const scores = roleScores(role);
+    for (const championId in scores) {
+      if (unavailable.has(championId) || !championsById.has(championId)) continue;
+      let score = scores[championId];
+      for (const ally of allies) score += synergy(championId, ally.id);
+      for (const enemy of enemies) score += matchup(championId, role, enemy.id, enemy.role) * (enemy.predicted ? enemy.probability : 1);
+      for (const [value] of compositionBonuses(championId, allies.map(ally => ally.id))) score += value;
+      if (!best || score > best.score) best = { id: championId, role, score };
+    }
+  }
+  return best;
+}
+// Probabilité de chaque (champion, rôle) pour un pick adverse : modèle logit multinomial.
+// rolePrior : loi du rôle de ce joueur (conditionalRolePrior) ; P(champion, rôle) ∝ P(rôle) × popularité × e^(ajustements).
+function enemyPickDistribution(side, index, orderPosition, simulated, unavailable, rolePrior) {
+  const allies = simulated[side].filter(Boolean);
+  const allyIds = allies.map(ally => ally.id);
+  const opponents = simulated[otherSide(side)].filter(Boolean);
+  const bannedId = draftState.bans[side][index];
+  const banInformation = bannedId ? banInformativeness(bannedId) : 0;
+  const counterStrength = ENEMY_COUNTER_PER_POINT * 100 * (1 + LATE_PICK_COUNTER_BOOST * orderPosition / (PICK_ORDER.length - 1));
+  const entries = [];
+  for (const role of ROLES) {
+    if (!(rolePrior[role] > 1e-6)) continue;
+    const popularity = popularityTable(role);
+    const roleUtility = Math.log(rolePrior[role]);
+    for (const championId in popularity) {
+      if (unavailable.has(championId) || !championsById.has(championId)) continue;
+      let counterValue = 0;
+      for (const opponent of opponents) counterValue += matchup(championId, role, opponent.id, opponent.role) * (opponent.predicted ? opponent.probability : 1);
+      let teamValue = 0;
+      for (const allyId of allyIds) teamValue += synergy(championId, allyId);
+      for (const [value] of compositionBonuses(championId, allyIds)) teamValue += value;
+      const banValue = banInformation > 0 ? Math.max(0, matchup(bannedId, role, championId, role)) * banInformation : 0;
+      const utility = Math.log(Math.max(popularity[championId], POPULARITY_FLOOR)) + roleUtility
+        + counterStrength * counterValue + ENEMY_TEAM_PER_POINT * 100 * teamValue + ENEMY_BAN_PER_POINT * 100 * banValue;
+      entries.push({ id: championId, role, utility, popularity: popularity[championId], counterValue, teamValue, banValue });
+    }
+  }
+  if (!entries.length) return [];
+  const maxUtility = Math.max(...entries.map(entry => entry.utility));
+  let total = 0;
+  entries.forEach(entry => { entry.weight = Math.exp(entry.utility - maxUtility); total += entry.weight; });
+  entries.forEach(entry => { entry.probability = entry.weight / total; });
+  entries.sort((first, second) => second.probability - first.probability);
+  return entries.slice(0, DISTRIBUTION_SIZE);
+}
+// Simule la fin de la draft dans l'ordre des picks. Le slot (emptySide, emptyIndex) est considéré comme vide ;
+// avec leaveEmpty, il reste vide (personne ne le voit), sinon il est prévu comme les autres.
+// Résultat : { blue: [{ id, role, predicted, probability, distribution, orderPosition }], red: [...] }.
+const simulationCache = new Map();
+let simulationStateKey = '';
+function simulateDraft(emptySide, emptyIndex, leaveEmpty) {
+  const stateKey = engineStateKey();
+  if (stateKey !== simulationStateKey) { simulationCache.clear(); simulationStateKey = stateKey; }
+  const cacheKey = emptySide + emptyIndex + (leaveEmpty ? 'v' : 'p');
+  if (simulationCache.has(cacheKey)) return simulationCache.get(cacheKey);
+  const simulated = {};
+  const usedRoles = {};
+  const fixedRoles = {};
+  const unavailable = bannedChampions();
+  for (const side of SIDES) {
+    const roleInfo = inferRoles(side);
+    simulated[side] = draftState.picks[side].map((championId, index) =>
+      championId && !(side === emptySide && index === emptyIndex) ? { id: championId, role: roleInfo.map[index], predicted: false, probability: 1 } : null);
+    simulated[side].forEach(pick => { if (pick) unavailable.add(pick.id); });
+    fixedRoles[side] = simulated[side].map(pick => (pick ? pick.role : null));
+    usedRoles[side] = new Set(simulated[side].filter(Boolean).map(pick => pick.role));
+    draftState.roles[side].forEach((role, index) => { if (role && !simulated[side][index]) usedRoles[side].add(role); });
+  }
+  PICK_ORDER.forEach(([side, index], orderPosition) => {
+    if (simulated[side][index]) return;
+    if (leaveEmpty && side === emptySide && index === emptyIndex) return;
+    const manualRole = draftState.roles[side][index];
+    const allowedRoles = manualRole ? [manualRole] : ROLES.filter(role => !usedRoles[side].has(role));
+    if (!allowedRoles.length) return;
+    let pick = null;
+    if (side === userSide) {
+      const best = bestForSimulation(side, simulated, unavailable, allowedRoles);
+      if (best) pick = { id: best.id, role: best.role, predicted: true, probability: 1, orderPosition };
+    } else {
+      const rolePrior = conditionalRolePrior(side, index, fixedRoles[side]);
+      const distribution = enemyPickDistribution(side, index, orderPosition, simulated, unavailable, rolePrior);
+      if (distribution.length) pick = { id: distribution[0].id, role: distribution[0].role, predicted: true, probability: distribution[0].probability, distribution, orderPosition };
+    }
+    if (pick) { simulated[side][index] = pick; unavailable.add(pick.id); usedRoles[side].add(pick.role); fixedRoles[side][index] = pick.role; }
+  });
+  simulationCache.set(cacheKey, simulated);
+  return simulated;
+}
+// Probabilités par champion (tous rôles confondus) d'un pick adverse prévu, de la plus forte à la plus faible.
+function championProbabilities(distribution) {
+  const byChampion = new Map();
+  for (const entry of distribution) {
+    const current = byChampion.get(entry.id) || { id: entry.id, probability: 0, role: entry.role, entry };
+    current.probability += entry.probability;
+    byChampion.set(entry.id, current);
+  }
+  return [...byChampion.values()].sort((first, second) => second.probability - first.probability);
+}
+
+// ----- 3. Recommandations -----
+function orderPositionOf(side, index) {
+  return PICK_ORDER.findIndex(([orderSide, orderIndex]) => orderSide === side && orderIndex === index);
+}
+// Classement des candidats d'un slot de ton camp, tel qu'il se présente quand ce slot est encore vide.
+// Détail : { championId, role, score, reasons }.
+function rankedDetails(side, index) {
+  const simulated = simulateDraft(side, index, true);
+  const enemySide = otherSide(side);
+  const unavailable = bannedChampions();
+  SIDES.forEach(team => draftState.picks[team].forEach((championId, otherIndex) => {
+    if (championId && !(team === side && otherIndex === index)) unavailable.add(championId);
+  }));
+  const allies = simulated[side].filter((pick, otherIndex) => pick && !pick.predicted && otherIndex !== index);
+  const allyIds = allies.map(ally => ally.id);
+  const lockedEnemies = simulated[enemySide].filter(pick => pick && !pick.predicted);
+  const futureEnemies = simulated[enemySide].filter(pick => pick && pick.predicted && pick.distribution);
+  const myOrderPosition = orderPositionOf(side, index);
+  const manualRole = draftState.roles[side][index];
+  const takenRoles = new Set(allies.map(ally => ally.role));
+  draftState.roles[side].forEach((role, otherIndex) => { if (role && otherIndex !== index) takenRoles.add(role); });
+  const allowedRoles = manualRole ? [manualRole] : ROLES.filter(role => !takenRoles.has(role));
+  const details = [];
+  for (const role of (allowedRoles.length ? allowedRoles : ROLES)) {
+    const scores = roleScores(role);
+    for (const championId in scores) {
+      if (unavailable.has(championId) || !championsById.has(championId)) continue;
+      let score = scores[championId];
+      const reasons = [];
+      const add = (value, text) => {
+        score += value;
+        if (Math.abs(value) >= 0.004) reasons.push({ value, text: text + ' ' + formatPoints(value) });
+      };
+      for (const allyId of allyIds) {
+        const value = synergy(championId, allyId);
+        if (value) add(value, (value > 0 ? 'synergie avec ' : 'mauvaise synergie avec ') + championName(allyId));
+      }
+      for (const [value, text] of compositionBonuses(championId, allyIds)) add(value, text);
+      for (const enemy of lockedEnemies) {
+        const value = matchup(championId, role, enemy.id, enemy.role);
+        if (value) add(value, (value > 0 ? 'fort contre ' : 'faible contre ') + championName(enemy.id));
+      }
+      // Picks adverses inconnus : espérance sur leur distribution. S'ils pickent après toi, ils peuvent te counter.
+      const expectedByChampion = new Map();
+      let counterPickRisk = 0;
+      for (const future of futureEnemies) {
+        const entries = future.distribution.filter(entry => entry.id !== championId);
+        const values = entries.map(entry => matchup(championId, role, entry.id, entry.role));
+        const mass = entries.reduce((total, entry) => total + entry.probability, 0);
+        let weights = entries.map(entry => entry.probability);
+        if (future.orderPosition > myOrderPosition && mass > 0) {
+          const strength = ENEMY_COUNTER_PER_POINT * 100 * (1 + LATE_PICK_COUNTER_BOOST * future.orderPosition / (PICK_ORDER.length - 1));
+          const raw = entries.map((entry, entryIndex) => entry.probability * Math.exp(-strength * values[entryIndex]));
+          const rawTotal = raw.reduce((total, weight) => total + weight, 0);
+          weights = raw.map(weight => weight * mass / rawTotal);
+        }
+        entries.forEach((entry, entryIndex) => {
+          expectedByChampion.set(entry.id, (expectedByChampion.get(entry.id) || 0) + entry.probability * values[entryIndex]);
+          counterPickRisk += (weights[entryIndex] - entry.probability) * values[entryIndex];
+        });
+      }
+      for (const [enemyId, value] of expectedByChampion) {
+        if (value) add(value, (value > 0 ? 'fort contre ' : 'faible contre ') + championName(enemyId) + ' (probable)');
+      }
+      if (counterPickRisk) add(counterPickRisk, 'risque de counter-pick');
+      reasons.sort((first, second) => Math.abs(second.value) - Math.abs(first.value));
+      details.push({ championId, role, score, reasons: reasons.map(reason => reason.text) });
+    }
+  }
+  return details.sort((first, second) => second.score - first.score);
+}
+function recommendedFrom(details) {
+  if (!details.length) return [];
+  const bestScore = details[0].score;
+  return details.filter((detail, rank) => rank === 0 || bestScore - detail.score <= FORECAST_GAP + 1e-9).slice(0, FORECAST_MAX);
+}
+// Rôle affiché pour un slot : choisi à la main, déduit (pick locké) ou prévu (slot vide).
+function effectiveRole(side, index) {
+  if (draftState.roles[side][index]) return draftState.roles[side][index];
+  if (draftState.picks[side][index]) return inferRoles(side).map[index];
+  if (forecastActive) {
+    const pick = simulateDraft(null, -1, false)[side][index];
+    if (pick) return pick.role;
+  }
+  // Avant la prévision : rôle le plus probable d'après les bans, seulement s'il se détache.
+  const marginals = inferRoles(side).marginals[index];
+  const bestRole = ROLES.reduce((best, role) => (marginals[role] > marginals[best] ? role : best), ROLES[0]);
+  return marginals[bestRole] >= 0.35 ? bestRole : null;
+}
+// Probabilité de victoire bleue selon le modèle entraîné, avec les picks verrouillés :
+// logit = α(niveau) + Σ±β + Σ±γ (paires d'alliés) + Σ δ (bleu contre rouge) + défauts de compo (équipes complètes).
+function computeBlueWinProbability() {
+  if (!hasTrainedModel()) return 0.5;
+  const levelData = modelLevelData();
+  const compositionEffects = window.MODELE_DRAFT.composition || {};
+  let logit = levelData.intercept || 0;
+  const lockedBySide = {};
+  for (const side of SIDES) {
+    const sign = side === 'blue' ? 1 : -1;
+    const roleInfo = inferRoles(side);
+    lockedBySide[side] = draftState.picks[side].map((championId, index) => (championId ? { id: championId, role: roleInfo.map[index] } : null)).filter(Boolean);
+    for (const pick of lockedBySide[side]) {
+      const score = (levelData.scores[pick.role] || {})[pick.id];
+      if (score !== undefined) logit += sign * 4 * (score - 0.5);
+    }
+    const allies = lockedBySide[side];
+    for (let first = 0; first < allies.length; first++) {
+      for (let second = first + 1; second < allies.length; second++) logit += sign * 4 * synergy(allies[first].id, allies[second].id);
+    }
+    if (allies.length === 5) {
+      const flaws = compositionFlaws(allies.map(ally => ally.id));
+      Object.keys(compositionEffects).forEach(flaw => { if (flaws[flaw]) logit += sign * 4 * compositionEffects[flaw]; });
+    }
+  }
+  for (const bluePick of lockedBySide.blue) for (const redPick of lockedBySide.red) logit += 4 * matchup(bluePick.id, bluePick.role, redPick.id, redPick.role);
+  return 1 / (1 + Math.exp(-logit));
+}
+// Évalue le champion verrouillé dans un slot de ton camp par rapport à la prévision faite quand le slot était vide.
+// Approuvé si son score est au plus FORECAST_GAP sous le meilleur (les recommandés affichés sont les 3 premiers d'entre eux).
+// loyalty : 1 si approuvé, puis baisse linéairement jusqu'à 0 quand l'écart au meilleur score atteint 3 x FORECAST_GAP.
+function evaluatePick(side, index) {
+  const championId = draftState.picks[side][index];
+  const details = rankedDetails(side, index);
+  const recommendedDetails = recommendedFrom(details);
+  const pickedDetail = details.find(detail => detail.championId === championId);
+  const gap = pickedDetail ? details[0].score - pickedDetail.score : Infinity;
+  const approved = gap <= FORECAST_GAP + 1e-9;
+  const loyalty = approved ? 1 : Math.max(0, 1 - (gap - FORECAST_GAP) / (2 * FORECAST_GAP));
+  return { approved, loyalty, gap, recommended: recommendedDetails.map(detail => detail.championId) };
+}
+// Pick adverse verrouillé : était-il parmi les 3 champions les plus probables quand le slot était vide ?
+function evaluateEnemyPick(side, index) {
+  const championId = draftState.picks[side][index];
+  const pick = simulateDraft(side, index, false)[side][index];
+  const ranked = pick && pick.distribution ? championProbabilities(pick.distribution) : [];
+  const found = ranked.find(entry => entry.id === championId);
+  const rank = ranked.findIndex(entry => entry.id === championId);
+  return { approved: rank >= 0 && rank < 3, probability: found ? found.probability : 0, expected: ranked.slice(0, 3) };
+}
+// Plan de jeu : somme des scalings de l'équipe (picks lockés et prévus), en points de win rate par 10 min.
+function teamPlan(side) {
+  const picks = simulateDraft(null, -1, false)[side].filter(Boolean);
+  const total = picks.reduce((sum, pick) => sum + scalingOf(pick.id), 0);
+  const label = total > SCALING_LABEL_THRESHOLD ? 'scaling' : total < -SCALING_LABEL_THRESHOLD ? 'early game' : 'équilibrée';
+  return { total, label, predictedCount: picks.filter(pick => pick.predicted).length };
+}
+const alarmElement = document.getElementById('alarm');
+let alarmTimer = null;
+function showForecastAlarm() {
+  alarmElement.hidden = false;
+  document.getElementById('announce').textContent = 'Prévision effectuée. Faites honneur au régime.';
+  clearTimeout(alarmTimer);
+  alarmTimer = setTimeout(hideForecastAlarm, 4500);
+}
+function hideForecastAlarm() {
+  clearTimeout(alarmTimer);
+  if (alarmElement.hidden) return;
+  alarmElement.hidden = true;
+}
+alarmElement.addEventListener('click', hideForecastAlarm);
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !alarmElement.hidden) hideForecastAlarm(); });
+
+const DISAPPROVAL_MESSAGES = [
+  'Lock in exigé. Sinon : aura à zéro.',
+  'Choix noté dans ton dossier. Lock in ou bannissement du Parti.',
+  'Le Parti doute de toi. Prouve-le en game.',
+  'Un seul int et ton compte est rééduqué.',
+  'Perte d\'aura maximale en cas d\'échec.'
+];
+function stampSlot(side, index) {
+  const trigger = boardElement.querySelector('.pick-btn[data-side="' + side + '"][data-index="' + index + '"]');
+  if (!trigger) return;
+  const slotElement = trigger.closest('.slot');
+  const { approved, recommended } = evaluatePick(side, index);
+  const message = approved
+    ? 'Conforme à la prévision. Le régime est satisfait, pour l\'instant.'
+    : DISAPPROVAL_MESSAGES[Math.floor(Math.random() * DISAPPROVAL_MESSAGES.length)] + (recommended.length ? ' Le régime attendait : ' + recommended.slice(0, 3).map(championName).join(', ') + '.' : '');
+  const title = approved ? 'APPROUVÉ' : 'NON APPROUVÉ';
+  const stamp = document.createElement('div');
+  stamp.className = 'stamp' + (approved ? ' approved' : '');
+  stamp.setAttribute('aria-hidden', 'true');
+  stamp.innerHTML = '<strong>' + title + '</strong><small>' + escapeHtml(message) + '</small>';
+  slotElement.appendChild(stamp);
+  if (!approved) slotElement.classList.add('shake');
+  document.getElementById('announce').textContent = title + '. ' + message;
+  setTimeout(() => stamp.remove(), approved ? 2600 : 4200);
+}
+
+// Projection : sera alimentée par le modèle via window.LPmaxxing.setWinProbability(probabiliteBleu)
+let userSide = storedCamp();
+let blueWinProbability = 0.5;
+function userWinProbability() {
+  return userSide === 'blue' ? blueWinProbability : 1 - blueWinProbability;
+}
+function renderProjection() {
+  const bluePercent = Math.round(blueWinProbability * 100);
+  const blueBar = document.getElementById('wb-blue');
+  const redBar = document.getElementById('wb-red');
+  blueBar.style.width = bluePercent + '%';
+  blueBar.textContent = 'Bleu ' + bluePercent + ' %';
+  redBar.style.width = (100 - bluePercent) + '%';
+  redBar.textContent = (100 - bluePercent) + ' % Rouge';
+  document.querySelectorAll('.camp-btn').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.camp === userSide)));
+  const isAtRisk = userWinProbability() < 0.5;
+  document.body.classList.toggle('alert-lp', isAtRisk);
+  document.getElementById('alert-banner').hidden = !isAtRisk;
+}
+function setWinProbability(newBlueWinProbability) {
+  blueWinProbability = Math.min(1, Math.max(0, Number(newBlueWinProbability) || 0));
+  renderProjection();
+}
+document.querySelector('.camp').addEventListener('click', event => {
+  const button = event.target.closest('.camp-btn');
+  if (!button) return;
+  userSide = button.dataset.camp;
+  try { localStorage.setItem(CAMP_STORAGE_KEY, userSide); } catch (error) {}
+  renderProjection();
+  renderBoard();
+});
+
+const levelSelect = document.getElementById('level-select');
+function formatCount(count) {
+  return Number(count || 0).toLocaleString('fr-FR');
+}
+function renderLevelSelect() {
+  const levels = availableLevels();
+  if (!levels.includes(userLevel)) userLevel = levels.includes(ALL_LEVELS) ? ALL_LEVELS : levels[0];
+  const trained = hasTrainedModel() && window.MODELE_DRAFT.levels;
+  levelSelect.innerHTML = levels.map(level => {
+    return '<option value="' + escapeHtml(level) + '"' + (level === userLevel ? ' selected' : '') + '>' + escapeHtml(level) + '</option>';
+  }).join('');
+  levelSelect.disabled = !trained;
+  levelSelect.title = trained ? 'Les statistiques utilisées sont celles de ce niveau' : 'Disponible quand le modèle est entraîné (voir README)';
+  const noteElement = document.getElementById('model-note');
+  if (hasTrainedModel()) {
+    const model = window.MODELE_DRAFT;
+    const evaluation = model.evaluation || {};
+    noteElement.textContent = 'Modèle entraîné · patch ' + (model.patch || '?') + (model.plateforme ? ' · ' + model.plateforme.toUpperCase() : '')
+      + ' · ' + formatCount(modelLevelData().games) + ' games pour ce niveau'
+      + (evaluation.auc ? ' · AUC test ' + String(evaluation.auc.toFixed(2)).replace('.', ',') : '') + '.';
+  }
+}
+levelSelect.addEventListener('change', () => {
+  userLevel = levelSelect.value;
+  try { localStorage.setItem(LEVEL_STORAGE_KEY, userLevel); } catch (error) {}
+  renderLevelSelect();
+  renderBoard();
+});
+
+const verdictElement = document.getElementById('verdict');
+let focusBeforeVerdict = null;
+function showVerdict() {
+  const userProbability = userWinProbability();
+  const isApproved = userProbability >= 0.5;
+  verdictElement.classList.toggle('approved', isApproved);
+  verdictElement.classList.toggle('suspect', !isApproved);
+  document.getElementById('verdict-title').textContent = isApproved ? 'LE PARTI A VALIDÉ TA COMPOSITION' : 'COMPOSITION SUSPECTE';
+  document.getElementById('verdict-text').textContent = isApproved
+    ? 'Va chercher tes 25 LP. Le Parti ne tolérera aucun autre résultat.'
+    : 'Ton dossier a été transmis au Ministère de l\'Elo. Gagne, ou disparais du classement.';
+  document.getElementById('verdict-odds').textContent = 'Projection officielle : ' + Math.round(userProbability * 100) + ' % de victoire';
+  focusBeforeVerdict = document.activeElement;
+  verdictElement.hidden = false;
+  document.getElementById('verdict-close').focus();
+}
+function closeVerdict() {
+  verdictElement.hidden = true;
+  if (focusBeforeVerdict) focusBeforeVerdict.focus();
+}
+document.getElementById('verdict-close').addEventListener('click', closeVerdict);
+document.addEventListener('keydown', event => {
+  if (verdictElement.hidden) return;
+  if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); if (event.key === 'Escape') closeVerdict(); }
+});
+
+boardElement.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-kind]');
+  if (!trigger) return;
+  const sameTrigger = pickerContext && pickerContext.kind === trigger.dataset.kind && pickerContext.side === trigger.dataset.side && pickerContext.index === Number(trigger.dataset.index);
+  if (sameTrigger) { closePicker(false); return; }
+  openPicker(trigger);
+});
+boardElement.addEventListener('change', event => {
+  const roleSelect = event.target.closest('select.role');
+  if (roleSelect) setRole(roleSelect.dataset.side, Number(roleSelect.dataset.index), roleSelect.value);
+});
+searchInput.addEventListener('input', renderPickerList);
+searchInput.addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); moveActiveOption(event.key === 'ArrowDown' ? 1 : -1); }
+  else if (event.key === 'Enter') { event.preventDefault(); const option = visibleOptions[activeOptionIndex]; if (option && !option.disabled) setSlot(option.champion.id); }
+  else if (event.key === 'Escape') { event.preventDefault(); closePicker(true); }
+});
+listElement.addEventListener('mousemove', event => {
+  const optionElement = event.target.closest('.opt');
+  if (!optionElement) return;
+  const optionIndex = Number(optionElement.dataset.optionIndex);
+  if (optionIndex !== activeOptionIndex && !visibleOptions[optionIndex].disabled) setActiveOption(optionIndex);
+});
+listElement.addEventListener('click', event => {
+  const optionElement = event.target.closest('.opt');
+  if (!optionElement) return;
+  const option = visibleOptions[Number(optionElement.dataset.optionIndex)];
+  if (option && !option.disabled) setSlot(option.champion.id);
+});
+clearButton.addEventListener('click', () => setSlot(null));
+document.addEventListener('mousedown', event => {
+  if (!pickerContext) return;
+  if (pickerElement.contains(event.target) || event.target.closest('[data-kind]')) return;
+  closePicker(false);
+});
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && pickerContext) closePicker(true); });
+window.addEventListener('resize', positionPicker);
+window.addEventListener('scroll', positionPicker, { passive: true });
+
+document.getElementById('new-draft').addEventListener('click', () => { closePicker(false); draftState = emptyDraft(); isExampleDraft = false; afterChange(); });
+document.getElementById('load-example').addEventListener('click', () => { closePicker(false); draftState = exampleDraft(); isExampleDraft = true; afterChange(); });
+
+async function refreshChampionsFromDataDragon() {
+  try {
+    const versionsResponse = await fetch(DDRAGON + '/api/versions.json');
+    if (!versionsResponse.ok) throw new Error('versions');
+    const latestVersion = String((await versionsResponse.json())[0]);
+    const championResponse = await fetch(DDRAGON + '/cdn/' + latestVersion + '/data/fr_FR/champion.json');
+    if (!championResponse.ok) throw new Error('champions');
+    const championData = await championResponse.json();
+    const freshChampions = sortChampions(Object.values(championData.data).map(champion => buildChampion(String(champion.id), String(champion.name))));
+    if (freshChampions.length < 100) throw new Error('liste incomplète');
+    champions = freshChampions;
+    championsById = new Map(champions.map(champion => [champion.id, champion]));
+    ddragonVersion = latestVersion;
+    championListSource = 'ddragon';
+    renderBoard();
+    if (pickerContext) renderPickerList();
+  } catch (error) {
+    if (championListSource !== 'local') championListSource = 'fallback';
+  }
+  renderStatus();
+}
+
+function drawRays() {
+  const RAY_COUNT = 24;
+  const rays = [];
+  for (let rayIndex = 0; rayIndex < RAY_COUNT; rayIndex += 2) {
+    const startAngle = (rayIndex / RAY_COUNT) * 2 * Math.PI;
+    const endAngle = ((rayIndex + 1) / RAY_COUNT) * 2 * Math.PI;
+    const point = angle => (500 + 1600 * Math.cos(angle)).toFixed(0) + ' ' + (180 + 1600 * Math.sin(angle)).toFixed(0);
+    rays.push('<path d="M500 180 L' + point(startAngle) + ' L' + point(endAngle) + 'Z"/>');
+  }
+  document.getElementById('rays').innerHTML = rays.join('');
+}
+drawRays();
+renderTicker();
+
+window.LPmaxxing = { setWinProbability, showVerdict, renderBoard };
+// Fond local en premier calque ; s'il manque, la splash Data Dragon apparaît dessous.
+document.querySelector('.splash').style.backgroundImage = 'url("' + LOCAL_BACKGROUND_URL + '"), url("' + BACKGROUND_SPLASH_URL + '")';
+renderLevelSelect();
+renderBoard();
+renderProjection();
+renderStatus();
+refreshChampionsFromDataDragon();
+}
+</script>
+<script src="oeil.js" defer></script>
+<script src="dossier.js"></script>
+<script>
+// Onglet « Dossier » sur le bord droit : ramène à l'accueil pour établir ou modifier le profil.
+(function () {
+  const dossierTab = window.LPMDossier.createTab({ href: 'index.html#dossier' });
+  dossierTab.render(window.LPMDossier.readProfile());
+  dossierTab.show();
+})();
+</script>
+</body>
+</html>

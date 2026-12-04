@@ -8,7 +8,10 @@ Une seule page HTML statique, rien à lancer pour l'utiliser. Objectif : +25 LP.
 ## Structure
 
 ```
-index.html                          l'interface (HTML + CSS + JavaScript, un seul fichier)
+index.html                          l'accueil : dossier du joueur (pseudo, grade, poste, région), puis accès à la draft
+draft.html                          l'interface de draft (HTML + CSS + JavaScript, un seul fichier)
+dossier.js                          grades, profil du joueur et onglet « Dossier », communs aux deux pages
+oeil.js, oeil.png                   l'œil du Ministère (rendu WebGL) et son image de secours
 logo.png, favicon.png               le logo et l'icône de l'onglet
 scripts/telecharger_assets.py       télécharge la liste des champions, les icônes et le fond (Data Dragon)
 notebooks/1_collecte.ipynb          collecte des games classées de tous les niveaux (API Riot)
@@ -21,7 +24,8 @@ icons/, assets/, data/champions.js  générés par le script, pour l'usage hors 
 
 ## Utilisation en local
 
-- Avec internet : double-clic sur `index.html`. La liste, les icônes et le fond viennent de Data Dragon.
+- Avec internet : double-clic sur `index.html` (le dossier), puis « Ouvrir la draft ». La liste, les icônes
+  et le fond viennent de Data Dragon.
 - Hors ligne : lancer une fois par patch `python scripts/telecharger_assets.py` depuis la racine du projet,
   puis ouvrir `index.html`. Python 3.9 ou plus, aucune bibliothèque à installer.
 
@@ -56,7 +60,7 @@ recommandations, prévisions adverses et probabilité de victoire utilisent alor
 
 # Comment ça marche
 
-Toute la logique est dans le `<script>` de `index.html`. Il n'y a pas de serveur : la page garde l'état
+Toute la logique de draft est dans le `<script>` de `draft.html`. Il n'y a pas de serveur : la page garde l'état
 de la draft en mémoire, le redessine à chaque changement et le sauvegarde dans le navigateur.
 
 ## 1. L'état de la draft
