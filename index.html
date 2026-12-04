@@ -146,10 +146,6 @@ button,select,input{font:inherit;color:inherit}
 .crt::after{content:"";position:absolute;left:0;right:0;top:-30%;height:30%;background:linear-gradient(transparent,rgba(227,18,27,.06) 50%,transparent);animation:sweep 8s linear infinite}
 @keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-30px,20px)}50%{transform:translate(20px,-30px)}75%{transform:translate(-20px,-10px)}100%{transform:translate(0,0)}}
 @keyframes sweep{to{top:100%}}
-.eye{width:78px;height:auto;flex:none;align-self:center;filter:drop-shadow(0 0 12px rgba(227,18,27,.55))}
-#eye-look{transition:transform .14s ease-out}
-.lid{transform-box:fill-box;transform-origin:top;transform:scaleY(0);transition:transform .07s ease-in}
-.eye.blink .lid{transform:scaleY(1)}
 .censor{position:relative;display:inline-block}
 .censor::after{content:"";position:absolute;left:-3px;right:-3px;top:14%;bottom:14%;background:#0b0505;transform:scaleX(0);transform-origin:left;animation:censure 9s infinite;animation-delay:inherit}
 .fix{display:inline-block;margin-left:.35em;padding:0 5px;background:var(--ink);color:#0b0505;transform:rotate(-2deg);opacity:0;animation:correction 9s infinite;animation-delay:inherit}
@@ -191,7 +187,6 @@ body.alert-lp .alert-frame{display:block}
 .fix{animation:none;opacity:1}
 .stamp{animation:stamp-out .3s ease-in 2.6s forwards}
 .verdict-box{animation:none}
-#eye-look,.lid{transition:none}
 }
 
 /* Prévision du régime, affichée dans les slots */
@@ -263,20 +258,7 @@ body.alert-lp .alert-frame{display:block}
       </div>
     </div>
     <div class="actions">
-      <svg class="eye" id="eye" viewBox="0 0 120 64" aria-hidden="true">
-        <defs><clipPath id="eye-clip"><path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z"/></clipPath></defs>
-        <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="#f3e6d3"/>
-        <g clip-path="url(#eye-clip)">
-          <g id="eye-look">
-            <circle cx="60" cy="32" r="21" fill="#8e0b10" stroke="#e3121b" stroke-width="3"/>
-            <circle cx="60" cy="32" r="11.5" fill="#0b0505"/>
-            <path d="M60.00 24.50 L61.76 29.57 L67.13 29.68 L62.85 32.93 L64.41 38.07 L60.00 35.00 L55.59 38.07 L57.15 32.93 L52.87 29.68 L58.24 29.57Z" fill="#e3121b"/>
-            <circle cx="67" cy="24" r="3" fill="#fff" opacity=".7"/>
-          </g>
-          <rect class="lid" x="0" y="0" width="120" height="64" fill="#1c0606"/>
-        </g>
-        <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="none" stroke="#e3121b" stroke-width="3"/>
-      </svg>
+<div data-oeil class="eye-mount" style="width:clamp(110px,14vw,150px)"></div>
       <button class="btn" id="new-draft" type="button">Nouvelle draft</button>
       <button class="btn" id="load-example" type="button">Exemple</button>
     </div>
@@ -1748,33 +1730,6 @@ function drawRays() {
 drawRays();
 renderTicker();
 
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const eyeElement = document.getElementById('eye');
-const eyeLook = document.getElementById('eye-look');
-let lastPointerTime = 0;
-function moveEye(offsetX, offsetY) {
-  eyeLook.style.transform = 'translate(' + offsetX.toFixed(1) + 'px,' + offsetY.toFixed(1) + 'px)';
-}
-window.addEventListener('pointermove', event => {
-  lastPointerTime = Date.now();
-  const box = eyeElement.getBoundingClientRect();
-  const deltaX = event.clientX - (box.left + box.width / 2);
-  const deltaY = event.clientY - (box.top + box.height / 2);
-  const distance = Math.hypot(deltaX, deltaY) || 1;
-  const reach = Math.min(1, distance / 260);
-  moveEye(deltaX / distance * 15 * reach, deltaY / distance * 8 * reach);
-}, { passive: true });
-if (!reduceMotion) {
-  setInterval(() => {
-    if (Date.now() - lastPointerTime > 3000) moveEye((Math.random() * 2 - 1) * 15, (Math.random() * 2 - 1) * 7);
-  }, 1700);
-  (function scheduleBlink() {
-    setTimeout(() => {
-      eyeElement.classList.add('blink');
-      setTimeout(() => { eyeElement.classList.remove('blink'); scheduleBlink(); }, 150);
-    }, 2500 + Math.random() * 4500);
-  })();
-}
 window.LPmaxxing = { setWinProbability, showVerdict, renderBoard };
 // Fond local en premier calque ; s'il manque, la splash Data Dragon apparaît dessous.
 document.querySelector('.splash').style.backgroundImage = 'url("' + LOCAL_BACKGROUND_URL + '"), url("' + BACKGROUND_SPLASH_URL + '")';
@@ -1785,5 +1740,6 @@ renderStatus();
 refreshChampionsFromDataDragon();
 }
 </script>
+<script src="oeil.js" defer></script>
 </body>
 </html>

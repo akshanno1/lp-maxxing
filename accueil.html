@@ -32,10 +32,6 @@ button,input,select{font:inherit;color:inherit}
 .wrap{max-width:1040px;margin:0 auto;padding:22px max(16px,3vw) 28px;min-height:100vh;display:flex;flex-direction:column}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
 .logo{width:clamp(160px,22vw,250px);height:auto;filter:drop-shadow(0 8px 24px rgba(227,18,27,.45))}
-.eye{width:78px;height:auto;filter:drop-shadow(0 0 12px rgba(227,18,27,.55))}
-#eye-look{transition:transform .14s ease-out}
-.lid{transform-box:fill-box;transform-origin:top;transform:scaleY(0);transition:transform .07s ease-in}
-.eye.blink .lid{transform:scaleY(1)}
 .ticker{overflow:hidden;margin:18px 0 0;transform:rotate(-1deg);background:var(--red);color:var(--ink);border-block:3px solid #0b0505;outline:1px solid var(--red);box-shadow:0 10px 30px rgba(227,18,27,.3)}
 .ticker-track{display:flex;width:max-content;animation:defile 38s linear infinite}
 .ticker-track>span{padding:7px 0;font:400 19px/1.2 Anton,Impact,sans-serif;letter-spacing:.03em;white-space:nowrap}
@@ -222,20 +218,7 @@ select.line-input option{font:600 16px Inter,sans-serif;color:#1b1311;background
 <div class="wrap">
   <header>
     <img class="logo" src="logo.png" alt="LPmaxxing">
-    <svg class="eye" id="eye" viewBox="0 0 120 64" aria-hidden="true">
-      <defs><clipPath id="eye-clip"><path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z"/></clipPath></defs>
-      <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="#f3e6d3"/>
-      <g clip-path="url(#eye-clip)">
-        <g id="eye-look">
-          <circle cx="60" cy="32" r="21" fill="#8e0b10" stroke="#e3121b" stroke-width="3"/>
-          <circle cx="60" cy="32" r="11.5" fill="#0b0505"/>
-          <path d="M60.00 24.50 L61.76 29.57 L67.13 29.68 L62.85 32.93 L64.41 38.07 L60.00 35.00 L55.59 38.07 L57.15 32.93 L52.87 29.68 L58.24 29.57Z" fill="#e3121b"/>
-          <circle cx="67" cy="24" r="3" fill="#fff" opacity=".7"/>
-        </g>
-        <rect class="lid" x="0" y="0" width="120" height="64" fill="#1c0606"/>
-      </g>
-      <path d="M4 32 Q60 -14 116 32 Q60 78 4 32Z" fill="none" stroke="#e3121b" stroke-width="3"/>
-    </svg>
+<div data-oeil class="eye-mount" style="width:clamp(110px,14vw,150px)"></div>
   </header>
 
   <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker-track"></div></div>
@@ -722,33 +705,6 @@ function renderTicker() {
   track.innerHTML = oneRound + oneRound;
 }
 
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const eyeElement = document.getElementById('eye');
-const eyeLook = document.getElementById('eye-look');
-let lastPointerTime = 0;
-function moveEye(offsetX, offsetY) {
-  eyeLook.style.transform = 'translate(' + offsetX.toFixed(1) + 'px,' + offsetY.toFixed(1) + 'px)';
-}
-window.addEventListener('pointermove', event => {
-  lastPointerTime = Date.now();
-  const box = eyeElement.getBoundingClientRect();
-  const deltaX = event.clientX - (box.left + box.width / 2);
-  const deltaY = event.clientY - (box.top + box.height / 2);
-  const distance = Math.hypot(deltaX, deltaY) || 1;
-  const reach = Math.min(1, distance / 260);
-  moveEye(deltaX / distance * 15 * reach, deltaY / distance * 8 * reach);
-}, { passive: true });
-if (!reduceMotion) {
-  setInterval(() => {
-    if (Date.now() - lastPointerTime > 3000) moveEye((Math.random() * 2 - 1) * 15, (Math.random() * 2 - 1) * 7);
-  }, 1700);
-  (function scheduleBlink() {
-    setTimeout(() => {
-      eyeElement.classList.add('blink');
-      setTimeout(() => { eyeElement.classList.remove('blink'); scheduleBlink(); }, 150);
-    }, 2500 + Math.random() * 4500);
-  })();
-}
 
 /* ---------- Démarrage ---------- */
 drawRays();
@@ -772,5 +728,6 @@ if (savedProfile) {
 document.querySelector('.splash').style.backgroundImage = 'url("assets/fond.jpg"), url("https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Swain_0.jpg")';
 window.LPMAccueil = { setStatus, getProfile: () => savedProfile };
 </script>
+<script src="oeil.js" defer></script>
 </body>
 </html>
